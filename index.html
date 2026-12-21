@@ -150,30 +150,51 @@ function renderTasks(){
   });
 }
 
+const KINDS = {"মেশিন নষ্ট":"#ec1fb8","ইনপুট নেই":"#f5d90a","কোয়ালিটি":"#1e90ff","এক্সেসরিজ":"#cbd5e1","ট্রিমস নেই":"#ef2b3a","টেকনিক্যাল সমস্যা":"#22c55e","অন্যান্য":"#f97316"};
+let ticker = null;
+function fmt(ms){
+  const s = Math.max(0, Math.floor(ms/1000));
+  const h = Math.floor(s/3600), m = Math.floor((s%3600)/60), x = s%60;
+  const p = n => String(n).padStart(2,"0");
+  return (h? h+":" : "") + p(m) + ":" + p(x);
+}
+function tickTimers(){
+  document.querySelectorAll("[data-start]").forEach(el => { el.textContent = fmt(Date.now() - Number(el.dataset.start)); });
+}
 function renderProblems(){
   const b = document.getElementById("body");
   let html = "";
-  if(me.role === "সুপারভাইজার" || me.admin){
+  if(true){
     html += `<div class="card"><b>সমস্যা জানান</b>
       <select id="pl">${LINES.map(l=>`<option value="${l}">লাইন ${l}</option>`).join("")}</select>
-      <textarea id="pt" rows="3" placeholder="সমস্যাটা লিখুন (মেশিন নষ্ট, ইনপুট, কোয়ালিটি...)"></textarea>
+      <select id="pk">${Object.keys(KINDS).map(k=>`<option>${k}</option>`).join("")}</select>
+      <textarea id="pt" rows="2" placeholder="নিজে কিছু লিখতে চাইলে লিখুন"></textarea>
       <button class="red" id="padd">সমস্যা পাঠান</button></div>`;
   }
   html += `<div class="card"><b>চলমান সমস্যা (${problems.length})</b></div>`;
   if(!problems.length) html += `<div class="card small">কোনো সমস্যা নেই ✅</div>`;
+  html += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">`;
   problems.forEach(p => {
-    const t = new Date(p.at || 0).toLocaleTimeString("bn-BD", {hour:"2-digit", minute:"2-digit"});
-    html += `<div class="card prob"><b>🔴 লাইন ${esc(p.line)}</b> <span class="small">${t}</span>
-      <div>${esc(p.text)}</div>
-      <div class="small">জানিয়েছেন: ${esc(p.by)}</div>
-      ${(p.byId===me.id || me.admin)?`<button data-solved="${p.id}">সমাধান হয়েছে ✔</button>`:''}
+    const col = KINDS[p.kind] || "#f97316";
+    const dark = (p.kind==="ইনপুট নেই" || p.kind==="এক্সেসরিজ");
+    html += `<div style="background:${col};color:${dark?'#111':'#fff'};border-radius:10px;padding:10px;text-align:center">
+      <div style="font-size:22px;font-weight:bold">লাইন ${esc(p.line)}</div>
+      <div style="font-size:14px">${esc(p.kind||"")}</div>
+      ${p.text?`<div style="font-size:13px">${esc(p.text)}</div>`:''}
+      <div style="font-size:24px;font-weight:bold" data-start="${p.at||Date.now()}">00:00</div>
+      <div style="font-size:12px">${esc(p.by)}</div>
+      <button data-solved="${p.id}" style="background:#0006;font-size:15px;padding:8px">সমাধান হয়েছে ✔</button>
     </div>`;
   });
+  html += `</div>`;
   b.innerHTML = html;
+  tickTimers();
+  if(ticker) clearInterval(ticker);
+  ticker = setInterval(tickTimers, 1000);
   const pa = document.getElementById("padd");
   if(pa) pa.onclick = async () => {
-    const text = document.getElementById("pt").value.trim(); if(!text) return;
-    await addDoc(collection(db,"problems"), {line:document.getElementById("pl").value, text, by:me.name, byId:me.id, at:Date.now()});
+    const kind = document.getElementById("pk").value; const text = document.getElementById("pt").value.trim();
+    await addDoc(collection(db,"problems"), {line:document.getElementById("pl").value, kind, text, by:me.name, byId:me.id, at:Date.now()});
   };
   b.querySelectorAll("[data-solved]").forEach(btn => btn.onclick = async () => {
     if(confirm("সমাধান হয়ে গেছে?")) await deleteDoc(doc(db,"problems",btn.dataset.solved));
