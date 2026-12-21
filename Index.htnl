@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UNIT-4</title>
+<style>
+*{box-sizing:border-box;font-family:sans-serif}
+body{margin:0;background:#f1f5f9}
+.top{background:#0f766e;color:#fff;padding:14px;text-align:center}
+.top h1{margin:0;font-size:24px}
+.top p{margin:4px 0 0;font-size:13px}
+.box{padding:14px;max-width:520px;margin:auto}
+.card{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 4px #0002}
+button,select,input,textarea{width:100%;font-size:18px;padding:14px;margin-top:8px;border-radius:10px;border:1px solid #94a3b8}
+button{background:#0f766e;color:#fff;border:0;font-weight:bold}
+button.red{background:#dc2626}
+button.grey{background:#64748b}
+.prob{border-left:8px solid #dc2626}
+.hide{display:none}
+.tabs{display:flex;gap:6px}
+.tabs button{margin:0;font-size:16px;padding:12px 4px}
+.small{font-size:13px;color:#475569}
+</style>
+</head>
+<body>
+<div class="top"><h1>UNIT-4</h1><p>One Team One Dream</p></div>
+<div class="box" id="app"></div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getFirestore, collection, doc, setDoc, addDoc, deleteDoc, onSnapshot, query, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAL7-j7G5uYL2iCLNw-abq3eNTB2m5TeTM",
+  authDomain: "unit-4-28961.firebaseapp.com",
+  projectId: "unit-4-28961",
+  storageBucket: "unit-4-28961.firebasestorage.app",
+  messagingSenderId: "952160550437",
+  appId: "1:952160550437:web:a7b8ccca363f3f9ae449cc"
+};
+const fb = initializeApp(firebaseConfig);
+const db = getFirestore(fb);
+
+const ROLES = ["APM","ইনচার্জ","সুপারভাইজার","ইনপুটম্যান","ইনপুট সুপারভাইজার"];
+const LINES = [29,30,31,32,33,34,35,36];
+const ADMIN_PIN = "0000";
+const app = document.getElementById("app");
+let me = JSON.parse(localStorage.getItem("u4me") || "null");
+let people = [];
+let tasks = [];
+let problems = [];
+let records = [];
+let tab = "tasks";
+
+function today(){ return new Date().toISOString().slice(0,10); }
+function esc(s){ return String(s||"").replace(/[&<>\"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
+
+onSnapshot(collection(db,"people"), s => { people = s.docs.map(d => ({id:d.id, ...d.data()})); render(); });
+onSnapshot(collection(db,"tasks"), s => { tasks = s.docs.map(d => ({id:d.id, ...d.data()})); render(); });
+onSnapshot(collection(db,"problems"), s => { problems = s.docs.map(d => ({id:d.id, ...d.data()})).sort((a,b)=>(b.at||0)-(a.at||0)); render(); });
+onSnapshot(collection(db,"records"), s => { records = s.docs.map(d => ({id:d.id, ...d.data()})); render(); });
+
+function render(){
+  if(!me){ return renderLogin(); }
+  app.innerHTML = `
+    <div class="card"><b>${esc(me.name)}</b> <span class="small">(${esc(me.role)})</span>
+    <button class="grey" id="out">বের হন</button></div>
+    <div class="tabs">
+      <button id="t1" class="${tab==='tasks'?'':'grey'}">টাস্ক</button>
+      <button id="t2" class="${tab==='prob'?'':'grey'}">সমস্যা</button>
+      ${canSeeAll()?`<button id="t3" class="${tab==='rec'?'':'grey'}">হিসাব</button>`:''}
+    </div>
+    <div id="body"></div>`;
+  document.getElementById("out").onclick = () => { localStorage.removeItem("u4me"); me=null; render(); };
+  document.getElementById("t1").onclick = () => { tab='tasks'; render(); };
+  document.getElementById("t2").onclick = () => { tab='prob'; render(); };
+  const t3 = document.getElementById("t3"); if(t3) t3.onclick = () => { tab='rec'; render(); };
+  if(tab==='tasks') renderTasks(); else if(tab==='prob') renderProblems(); else renderRecords();
+}
+function canSeeAll(){ return me && (me.role==="APM" || me.role==="ইনচার্জ" || me.admin); }
+
+function renderLogin(){
+  const opts = people.map(p => `<option value="${p.id}">${esc(p.name)} (${esc(p.role)})</option>`).join("");
+  app.innerHTML = `
+    <div class="card"><b>ঢুকুন</b>
+      <select id="who"><option value="">আপনার নাম বেছে নিন</option>${opts}</select>
+      <input id="pin" type="password" inputmode="numeric" placeholder="পিন">
+      <button id="go">ঢুকুন</button>
+      <p class="small" id="msg"></p>
+    </div>
+    <div class="card"><b>নতুন সদস্য (শুধু বস)</b>
+      <input id="adminpin" type="password" inputmode="numeric" placeholder="বসের পিন">
+      <input id="nn" placeholder="নাম">
+      <select id="nr">${ROLES.map(r=>`<option>${r}</option>`).join("")}</select>
+      <input id="np" inputmode="numeric" placeholder="তার পিন (৪ সংখ্যা)">
+      <button id="add">যোগ করুন</button>
+    </div>`;
+  document.getElementById("go").onclick = () => {
+    const p = people.find(x => x.id === document.getElementById("who").value);
+    const pin = document.getElementById("pin").value;
+    if(p && p.pin === pin){ me = {id:p.id, name:p.name, role:p.role, admin:!!p.admin}; localStorage.setItem("u4me", JSON.stringify(me)); render(); }
+    else document.getElementById("msg").textContent = "নাম বা পিন ভুল";
+  };
+  document.getElementById("add").onclick = async () => {
+    if(document.getElementById("adminpin").value !== ADMIN_PIN){ alert("বসের পিন ভুল"); return; }
+    const name = document.getElementById("nn").value.trim(); const pin = document.getElementById("np").value.trim();
+    if(!name || !pin){ alert("নাম আর পিন দিন"); return; }
+    await addDoc(collection(db,"people"), {name, role:document.getElementById("nr").value, pin, admin:false});
+    document.getElementById("nn").value=""; document.getElementById("np").value="";
+    alert("যোগ হয়েছে");
+  };
+}
+
+function renderTasks(){
+  const b = document.getElementById("body");
+  const day = today();
+  const mine = tasks.filter(t => t.to === "all" || t.to === me.role || t.toId === me.id);
+  const doneKey = (t) => t.id + "_" + me.id + "_" + day;
+  const isDone = (t) => records.find(r => r.id === doneKey(t));
+  let html = "";
+  if(canSeeAll()){
+    html += `<div class="card"><b>নতুন টাস্ক দিন</b>
+      <input id="tt" placeholder="টাস্কটা লিখুন">
+      <select id="tto"><option value="all">সবাই</option>${ROLES.map(r=>`<option value="${r}">${r}</option>`).join("")}</select>
+      <button id="tadd">টাস্ক দিন</button></div>`;
+  }
+  html += `<div class="card"><b>আজকের টাস্ক</b> <span class="small">${day}</span></div>`;
+  if(!mine.length) html += `<div class="card small">কোনো টাস্ক নেই</div>`;
+  mine.forEach(t => {
+    const r = isDone(t);
+    html += `<div class="card"><div>${esc(t.text)}</div>
+      <div class="small">কার জন্য: ${t.to==="all"?"সবাই":esc(t.to)}</div>
+      ${r?`<p>✅ করা হয়েছে ${r.note?"- "+esc(r.note):""}</p>`:`<input id="n_${t.id}" placeholder="কিছু লিখতে চাইলে লিখুন"><button data-done="${t.id}">করেছি ✔</button>`}
+      ${canSeeAll()?`<button class="red" data-del="${t.id}">টাস্ক মুছুন</button>`:''}
+    </div>`;
+  });
+  b.innerHTML = html;
+  const ta = document.getElementById("tadd");
+  if(ta) ta.onclick = async () => {
+    const text = document.getElementById("tt").value.trim(); if(!text) return;
+    await addDoc(collection(db,"tasks"), {text, to:document.getElementById("tto").value, by:me.name, at:Date.now()});
+  };
+  b.querySelectorAll("[data-done]").forEach(btn => btn.onclick = async () => {
+    const t = tasks.find(x => x.id === btn.dataset.done);
+    const note = (document.getElementById("n_"+t.id).value || "").trim();
+    await setDoc(doc(db,"records",doneKey(t)), {taskId:t.id, taskText:t.text, personId:me.id, person:me.name, role:me.role, date:day, note, at:Date.now()});
+  });
+  b.querySelectorAll("[data-del]").forEach(btn => btn.onclick = async () => {
+    if(confirm("মুছে ফেলবেন?")) await deleteDoc(doc(db,"tasks",btn.dataset.del));
+  });
+}
+
+function renderProblems(){
+  const b = document.getElementById("body");
+  let html = "";
+  if(me.role === "সুপারভাইজার" || me.admin){
+    html += `<div class="card"><b>সমস্যা জানান</b>
+      <select id="pl">${LINES.map(l=>`<option value="${l}">লাইন ${l}</option>`).join("")}</select>
+      <textarea id="pt" rows="3" placeholder="সমস্যাটা লিখুন (মেশিন নষ্ট, ইনপুট, কোয়ালিটি...)"></textarea>
+      <button class="red" id="padd">সমস্যা পাঠান</button></div>`;
+  }
+  html += `<div class="card"><b>চলমান সমস্যা (${problems.length})</b></div>`;
+  if(!problems.length) html += `<div class="card small">কোনো সমস্যা নেই ✅</div>`;
+  problems.forEach(p => {
+    const t = new Date(p.at || 0).toLocaleTimeString("bn-BD", {hour:"2-digit", minute:"2-digit"});
+    html += `<div class="card prob"><b>🔴 লাইন ${esc(p.line)}</b> <span class="small">${t}</span>
+      <div>${esc(p.text)}</div>
+      <div class="small">জানিয়েছেন: ${esc(p.by)}</div>
+      ${(p.byId===me.id || me.admin)?`<button data-solved="${p.id}">সমাধান হয়েছে ✔</button>`:''}
+    </div>`;
+  });
+  b.innerHTML = html;
+  const pa = document.getElementById("padd");
+  if(pa) pa.onclick = async () => {
+    const text = document.getElementById("pt").value.trim(); if(!text) return;
+    await addDoc(collection(db,"problems"), {line:document.getElementById("pl").value, text, by:me.name, byId:me.id, at:Date.now()});
+  };
+  b.querySelectorAll("[data-solved]").forEach(btn => btn.onclick = async () => {
+    if(confirm("সমাধান হয়ে গেছে?")) await deleteDoc(doc(db,"problems",btn.dataset.solved));
+  });
+}
+
+function renderRecords(){
+  const b = document.getElementById("body");
+  if(!canSeeAll()){ b.innerHTML = ""; return; }
+  const dates = [...new Set(records.map(r => r.date))].sort().reverse();
+  let html = `<div class="card"><b>তারিখ অনুযায়ী হিসাব</b></div>`;
+  if(!dates.length) html += `<div class="card small">এখনো কোনো হিসাব নেই</div>`;
+  dates.forEach(d => {
+    html += `<div class="card"><b>${d}</b>`;
+    records.filter(r => r.date === d).forEach(r => {
+      html += `<div>✅ ${esc(r.person)} (${esc(r.role)}): ${esc(r.taskText)} ${r.note?"- "+esc(r.note):""}</div>`;
+    });
+    html += `</div>`;
+  });
+  b.innerHTML = html;
+}
+render();
+</script>
+</body>
+</html>
