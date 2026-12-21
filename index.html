@@ -41,7 +41,9 @@ const firebaseConfig = {
 const fb = initializeApp(firebaseConfig);
 const db = getFirestore(fb);
 
-const ROLES = ["APM","ইনচার্জ","সুপারভাইজার","ইনপুটম্যান","ইনপুট সুপারভাইজার"];
+const ROLES = ["মালিক","APM","ইনচার্জ","সুপারভাইজার","ইনপুটম্যান","ইনপুট সুপারভাইজার"];
+const TASK_ROLES = ["APM","ইনচার্জ","সুপারভাইজার","ইনপুটম্যান","ইনপুট সুপারভাইজার"];
+const START_TASKS = {"APM":["ফ্লোর চেক","লাইন ব্যালেন্সিং","সুপারভাইজার ও ইনচার্জদের টার্গেট সেট","প্ল্যান চেক","হাউসকিপিং চেক","রিজেকশন রিভিউ"]};
 const LINES = [29,30,31,32,33,34,35,36];
 const ADMIN_PIN = "0000";
 const app = document.getElementById("app");
@@ -68,16 +70,18 @@ function render(){
     <div class="tabs">
       <button id="t1" class="${tab==='tasks'?'':'grey'}">টাস্ক</button>
       <button id="t2" class="${tab==='prob'?'':'grey'}">সমস্যা</button>
-      ${canSeeAll()?`<button id="t3" class="${tab==='rec'?'':'grey'}">হিসাব</button>`:''}
+      ${canSeeAll()?`<button id="t3" class="${tab==='rec'?'':'grey'}">হিসাব</button><button id="t4" class="${tab==='ppl'?'':'grey'}">টিম</button>`:''}
     </div>
     <div id="body"></div>`;
   document.getElementById("out").onclick = () => { localStorage.removeItem("u4me"); me=null; render(); };
   document.getElementById("t1").onclick = () => { tab='tasks'; render(); };
   document.getElementById("t2").onclick = () => { tab='prob'; render(); };
   const t3 = document.getElementById("t3"); if(t3) t3.onclick = () => { tab='rec'; render(); };
-  if(tab==='tasks') renderTasks(); else if(tab==='prob') renderProblems(); else renderRecords();
+  const t4 = document.getElementById("t4"); if(t4) t4.onclick = () => { tab='ppl'; render(); };
+  if(tab==='tasks') renderTasks(); else if(tab==='prob') renderProblems(); else if(tab==='ppl') renderPeople(); else renderRecords();
 }
-function canSeeAll(){ return me && (me.role==="APM" || me.role==="ইনচার্জ" || me.admin); }
+function isOwner(){ return me && (me.role==="মালিক" || me.admin); }
+function canSeeAll(){ return isOwner(); }
 
 function renderLogin(){
   const opts = people.map(p => `<option value="${p.id}">${esc(p.name)} (${esc(p.role)})</option>`).join("");
@@ -111,17 +115,25 @@ function renderLogin(){
   };
 }
 
+async function startTasks(){
+  for(const role of Object.keys(START_TASKS)){
+    for(const text of START_TASKS[role]){
+      await addDoc(collection(db,"tasks"), {text, to:role, by:me.name, at:Date.now()});
+    }
+  }
+}
 function renderTasks(){
   const b = document.getElementById("body");
   const day = today();
-  const mine = tasks.filter(t => t.to === "all" || t.to === me.role || t.toId === me.id);
+  const mine = isOwner() ? tasks : tasks.filter(t => t.to === me.role || (t.toIds && t.toIds.includes(me.id)));
   const doneKey = (t) => t.id + "_" + me.id + "_" + day;
   const isDone = (t) => records.find(r => r.id === doneKey(t));
   let html = "";
   if(canSeeAll()){
     html += `<div class="card"><b>নতুন টাস্ক দিন</b>
       <input id="tt" placeholder="টাস্কটা লিখুন">
-      <select id="tto"><option value="all">সবাই</option>${ROLES.map(r=>`<option value="${r}">${r}</option>`).join("")}</select>
+      <select id="tto">${TASK_ROLES.map(r=>`<option value="${r}">${r}-এর জন্য</option>`).join("")}</select>
+      ${tasks.length?'':`<button class="grey" id="tstart">এপিএমের ৬টা শুরুর টাস্ক বসান</button>`}
       <button id="tadd">টাস্ক দিন</button></div>`;
   }
   html += `<div class="card"><b>আজকের টাস্ক</b> <span class="small">${day}</span></div>`;
@@ -131,10 +143,17 @@ function renderTasks(){
     html += `<div class="card"><div>${esc(t.text)}</div>
       <div class="small">কার জন্য: ${t.to==="all"?"সবাই":esc(t.to)}</div>
       ${r?`<p>✅ করা হয়েছে ${r.note?"- "+esc(r.note):""}</p>`:`<input id="n_${t.id}" placeholder="কিছু লিখতে চাইলে লিখুন"><button data-done="${t.id}">করেছি ✔</button>`}
-      ${canSeeAll()?`<button class="red" data-del="${t.id}">টাস্ক মুছুন</button>`:''}
+      ${isOwner()?`<button class="grey" data-edit="${t.id}">লেখা বদলান</button><button class="red" data-del="${t.id}">টাস্ক মুছুন</button>`:''}
     </div>`;
   });
   b.innerHTML = html;
+  const ts = document.getElementById("tstart");
+  if(ts) ts.onclick = async () => { await startTasks(); };
+  b.querySelectorAll("[data-edit]").forEach(btn => btn.onclick = async () => {
+    const t = tasks.find(x => x.id === btn.dataset.edit);
+    const nt = prompt("নতুন লেখা দিন", t.text);
+    if(nt && nt.trim()) await setDoc(doc(db,"tasks",t.id), {...t, text:nt.trim()});
+  });
   const ta = document.getElementById("tadd");
   if(ta) ta.onclick = async () => {
     const text = document.getElementById("tt").value.trim(); if(!text) return;
@@ -198,6 +217,20 @@ function renderProblems(){
   };
   b.querySelectorAll("[data-solved]").forEach(btn => btn.onclick = async () => {
     if(confirm("সমাধান হয়ে গেছে?")) await deleteDoc(doc(db,"problems",btn.dataset.solved));
+  });
+}
+
+function renderPeople(){
+  const b = document.getElementById("body");
+  if(!isOwner()){ b.innerHTML = ""; return; }
+  let html = `<div class="card"><b>টিমের সদস্য (${people.length})</b></div>`;
+  people.forEach(p => {
+    html += `<div class="card"><b>${esc(p.name)}</b> <span class="small">(${esc(p.role)})</span>
+      ${p.id===me.id?'':`<button class="red" data-rm="${p.id}">চাকরি ছেড়েছে, মুছুন</button>`}</div>`;
+  });
+  b.innerHTML = html;
+  b.querySelectorAll("[data-rm]").forEach(btn => btn.onclick = async () => {
+    if(confirm("এই সদস্যের অ্যাকাউন্ট মুছে ফেলবেন?")) await deleteDoc(doc(db,"people",btn.dataset.rm));
   });
 }
 
