@@ -183,7 +183,7 @@ function renderProblems(){
       ${p.text?`<div style="font-size:13px">${esc(p.text)}</div>`:''}
       <div style="font-size:24px;font-weight:bold" data-start="${p.at||Date.now()}">00:00</div>
       <div style="font-size:12px">${esc(p.by)}</div>
-      <button data-solved="${p.id}" style="background:#0006;font-size:15px;padding:8px">সমাধান হয়েছে ✔</button>
+      ${p.byId===me.id?`<button data-solved="${p.id}" style="background:#0006;font-size:15px;padding:8px">সমাধান হয়েছে ✔</button>`:''}
     </div>`;
   });
   html += `</div>`;
