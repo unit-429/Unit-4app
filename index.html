@@ -61,12 +61,16 @@ onSnapshot(collection(db,"people"), s => { people = s.docs.map(d => ({id:d.id, .
 onSnapshot(collection(db,"tasks"), s => { tasks = s.docs.map(d => ({id:d.id, ...d.data()})); render(); });
 onSnapshot(collection(db,"problems"), s => { problems = s.docs.map(d => ({id:d.id, ...d.data()})).sort((a,b)=>(b.at||0)-(a.at||0)); render(); });
 onSnapshot(collection(db,"records"), s => { records = s.docs.map(d => ({id:d.id, ...d.data()})); render(); });
+let plog = [];
+onSnapshot(collection(db,"problemlog"), s => { plog = s.docs.map(d => ({id:d.id, ...d.data()})); render(); });
+let viewDate = today();
+let viewMonth = today().slice(0,7);
 
 function render(){
   if(!me){ return renderLogin(); }
   app.innerHTML = `
     <div class="card"><b>${esc(me.name)}</b> <span class="small">(${esc(me.role)})</span>
-    <button class="grey" id="out">বের হন</button></div>
+    <button class="grey" id="out">বের হন</button><button class="grey" id="menu">⋮ সেটিংস</button></div>
     <div class="tabs">
       <button id="t1" class="${tab==='tasks'?'':'grey'}">টাস্ক</button>
       <button id="t2" class="${tab==='prob'?'':'grey'}">সমস্যা</button>
@@ -74,11 +78,12 @@ function render(){
     </div>
     <div id="body"></div>`;
   document.getElementById("out").onclick = () => { localStorage.removeItem("u4me"); me=null; render(); };
+  document.getElementById("menu").onclick = () => { tab='set'; render(); };
   document.getElementById("t1").onclick = () => { tab='tasks'; render(); };
   document.getElementById("t2").onclick = () => { tab='prob'; render(); };
   const t3 = document.getElementById("t3"); if(t3) t3.onclick = () => { tab='rec'; render(); };
   const t4 = document.getElementById("t4"); if(t4) t4.onclick = () => { tab='ppl'; render(); };
-  if(tab==='tasks') renderTasks(); else if(tab==='prob') renderProblems(); else if(tab==='ppl') renderPeople(); else renderRecords();
+  if(tab==='tasks') renderTasks(); else if(tab==='prob') renderProblems(); else if(tab==='ppl') renderPeople(); else if(tab==='set') renderSettings(); else renderRecords();
 }
 function isOwner(){ return me && (me.role==="মালিক" || me.admin); }
 function canSeeAll(){ return isOwner(); }
@@ -91,13 +96,6 @@ function renderLogin(){
       <input id="pin" type="password" inputmode="numeric" placeholder="পিন">
       <button id="go">ঢুকুন</button>
       <p class="small" id="msg"></p>
-    </div>
-    <div class="card"><b>নতুন সদস্য (শুধু বস)</b>
-      <input id="adminpin" type="password" inputmode="numeric" placeholder="বসের পিন">
-      <input id="nn" placeholder="নাম">
-      <select id="nr">${ROLES.map(r=>`<option>${r}</option>`).join("")}</select>
-      <input id="np" inputmode="numeric" placeholder="তার পিন (৪ সংখ্যা)">
-      <button id="add">যোগ করুন</button>
     </div>`;
   document.getElementById("go").onclick = () => {
     const p = people.find(x => x.id === document.getElementById("who").value);
@@ -105,14 +103,7 @@ function renderLogin(){
     if(p && p.pin === pin){ me = {id:p.id, name:p.name, role:p.role, admin:!!p.admin}; localStorage.setItem("u4me", JSON.stringify(me)); render(); }
     else document.getElementById("msg").textContent = "নাম বা পিন ভুল";
   };
-  document.getElementById("add").onclick = async () => {
-    if(document.getElementById("adminpin").value !== ADMIN_PIN){ alert("বসের পিন ভুল"); return; }
-    const name = document.getElementById("nn").value.trim(); const pin = document.getElementById("np").value.trim();
-    if(!name || !pin){ alert("নাম আর পিন দিন"); return; }
-    await addDoc(collection(db,"people"), {name, role:document.getElementById("nr").value, pin, admin:false});
-    document.getElementById("nn").value=""; document.getElementById("np").value="";
-    alert("যোগ হয়েছে");
-  };
+  
 }
 
 async function startTasks(){
@@ -216,8 +207,44 @@ function renderProblems(){
     await addDoc(collection(db,"problems"), {line:document.getElementById("pl").value, kind, text, by:me.name, byId:me.id, at:Date.now()});
   };
   b.querySelectorAll("[data-solved]").forEach(btn => btn.onclick = async () => {
-    if(confirm("সমাধান হয়ে গেছে?")) await deleteDoc(doc(db,"problems",btn.dataset.solved));
+    if(!confirm("সমাধান হয়ে গেছে?")) return;
+    const p = problems.find(x => x.id === btn.dataset.solved);
+    if(p){ await setDoc(doc(db,"problemlog",p.id), {line:p.line, kind:p.kind||"", text:p.text||"", by:p.by, date:new Date(p.at||Date.now()).toISOString().slice(0,10), at:p.at||0, solvedAt:Date.now()}); }
+    await deleteDoc(doc(db,"problems",btn.dataset.solved));
   });
+}
+
+function renderSettings(){
+  const b = document.getElementById("body");
+  let html = `<div class="card"><b>আমার পিন বদলান</b>
+    <input id="op" type="password" inputmode="numeric" placeholder="এখনকার পিন">
+    <input id="npn" type="password" inputmode="numeric" placeholder="নতুন পিন (৪ সংখ্যা)">
+    <button id="pc">পিন বদলান</button></div>`;
+  if(isOwner()){
+    html += `<div class="card"><b>নতুন কর্মী যোগ করুন (শুধু মালিক)</b>
+      <input id="nn" placeholder="নাম">
+      <select id="nr">${ROLES.map(r=>`<option>${r}</option>`).join("")}</select>
+      <input id="np" inputmode="numeric" placeholder="তার পিন (৪ সংখ্যা)">
+      <button id="add">যোগ করুন</button></div>`;
+  }
+  b.innerHTML = html;
+  document.getElementById("pc").onclick = async () => {
+    const p = people.find(x => x.id === me.id);
+    const o = document.getElementById("op").value, n = document.getElementById("npn").value.trim();
+    if(!p || p.pin !== o){ alert("এখনকার পিন ভুল"); return; }
+    if(n.length < 4){ alert("নতুন পিন কমপক্ষে ৪ সংখ্যার দিন"); return; }
+    await setDoc(doc(db,"people",p.id), {...p, pin:n});
+    alert("পিন বদলেছে");
+    document.getElementById("op").value=""; document.getElementById("npn").value="";
+  };
+  const ad = document.getElementById("add");
+  if(ad) ad.onclick = async () => {
+    const name = document.getElementById("nn").value.trim(); const pin = document.getElementById("np").value.trim();
+    if(!name || !pin){ alert("নাম আর পিন দিন"); return; }
+    await addDoc(collection(db,"people"), {name, role:document.getElementById("nr").value, pin, admin:false});
+    document.getElementById("nn").value=""; document.getElementById("np").value="";
+    alert("যোগ হয়েছে");
+  };
 }
 
 function renderPeople(){
@@ -237,17 +264,33 @@ function renderPeople(){
 function renderRecords(){
   const b = document.getElementById("body");
   if(!canSeeAll()){ b.innerHTML = ""; return; }
-  const dates = [...new Set(records.map(r => r.date))].sort().reverse();
-  let html = `<div class="card"><b>তারিখ অনুযায়ী হিসাব</b></div>`;
-  if(!dates.length) html += `<div class="card small">এখনো কোনো হিসাব নেই</div>`;
-  dates.forEach(d => {
-    html += `<div class="card"><b>${d}</b>`;
-    records.filter(r => r.date === d).forEach(r => {
-      html += `<div>✅ ${esc(r.person)} (${esc(r.role)}): ${esc(r.taskText)} ${r.note?"- "+esc(r.note):""}</div>`;
-    });
+  let html = `<div class="card"><b>তারিখ বেছে নিন</b>
+    <input type="date" id="vd" value="${viewDate}"></div>`;
+  html += `<div class="card"><b>${viewDate} তারিখের টাস্ক</b></div>`;
+  const staff = people.filter(p => p.role !== "মালিক");
+  if(!staff.length) html += `<div class="card small">কোনো কর্মী নেই</div>`;
+  staff.forEach(p => {
+    const mineTasks = tasks.filter(t => t.to === p.role || (t.toIds && t.toIds.includes(p.id)));
+    const doneRecs = records.filter(r => r.date === viewDate && r.personId === p.id);
+    const doneIds = doneRecs.map(r => r.taskId);
+    const notDone = mineTasks.filter(t => !doneIds.includes(t.id));
+    html += `<div class="card"><b>${esc(p.name)}</b> <span class="small">(${esc(p.role)}) — ${doneRecs.length}টা করেছে, ${notDone.length}টা করেনি</span>`;
+    doneRecs.forEach(r => { html += `<div>✅ ${esc(r.taskText)} ${r.note?"- "+esc(r.note):""}</div>`; });
+    notDone.forEach(t => { html += `<div>⬜ ${esc(t.text)}</div>`; });
     html += `</div>`;
   });
+  const dayLog = plog.filter(x => x.date === viewDate);
+  const monthLog = plog.filter(x => (x.date||"").slice(0,7) === viewMonth);
+  html += `<div class="card"><b>সমস্যার হিসাব</b>
+    <div>${viewDate} তারিখে: ${dayLog.length}টা সমস্যা</div>
+    <input type="month" id="vm" value="${viewMonth}">
+    <div>${viewMonth} মাসে মোট: ${monthLog.length}টা সমস্যা</div></div>`;
+  dayLog.forEach(x => {
+    html += `<div class="card">লাইন ${esc(x.line)} — ${esc(x.kind)} ${x.text?"- "+esc(x.text):""}<div class="small">${esc(x.by)}</div></div>`;
+  });
   b.innerHTML = html;
+  document.getElementById("vd").onchange = (e) => { viewDate = e.target.value || today(); render(); };
+  document.getElementById("vm").onchange = (e) => { viewMonth = e.target.value || today().slice(0,7); render(); };
 }
 render();
 </script>
