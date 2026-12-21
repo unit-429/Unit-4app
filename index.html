@@ -24,7 +24,7 @@ button.grey{background:#64748b}
 </style>
 </head>
 <body>
-<div class="top"><h1>UNIT-4</h1><p>One Team One Dream</p></div>
+<div class="top"><h1>UNIT-4</h1><p>One Team One Dream</p><p style="margin-top:8px;font-size:14px;font-weight:bold">Quality first, production follows. Do it right the first time.</p></div>
 <div class="box" id="app"></div>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
@@ -41,8 +41,10 @@ const firebaseConfig = {
 const fb = initializeApp(firebaseConfig);
 const db = getFirestore(fb);
 
-const ROLES = ["মালিক","APM","ইনচার্জ","সুপারভাইজার","ইনপুটম্যান","ইনপুট সুপারভাইজার"];
-const TASK_ROLES = ["APM","ইনচার্জ","সুপারভাইজার","ইনপুটম্যান","ইনপুট সুপারভাইজার"];
+const BASE_ROLES = ["APM","ইনচার্জ","সুপারভাইজার","ইনপুটম্যান","ইনপুট সুপারভাইজার"];
+let extraRoles = [];
+function allRoles(){ return [...BASE_ROLES, ...extraRoles.filter(r => !BASE_ROLES.includes(r))]; }
+function roleList(){ return ["মালিক", ...allRoles()]; }
 const START_TASKS = {"APM":["ফ্লোর চেক","লাইন ব্যালেন্সিং","সুপারভাইজার ও ইনচার্জদের টার্গেট সেট","প্ল্যান চেক","হাউসকিপিং চেক","রিজেকশন রিভিউ"]};
 const LINES = [29,30,31,32,33,34,35,36];
 const ADMIN_PIN = "0000";
@@ -61,6 +63,7 @@ onSnapshot(collection(db,"people"), s => { people = s.docs.map(d => ({id:d.id, .
 onSnapshot(collection(db,"tasks"), s => { tasks = s.docs.map(d => ({id:d.id, ...d.data()})); render(); });
 onSnapshot(collection(db,"problems"), s => { problems = s.docs.map(d => ({id:d.id, ...d.data()})).sort((a,b)=>(b.at||0)-(a.at||0)); render(); });
 onSnapshot(collection(db,"records"), s => { records = s.docs.map(d => ({id:d.id, ...d.data()})); render(); });
+onSnapshot(collection(db,"roles"), s => { extraRoles = s.docs.map(d => d.data().name); render(); });
 let plog = [];
 onSnapshot(collection(db,"problemlog"), s => { plog = s.docs.map(d => ({id:d.id, ...d.data()})); render(); });
 let viewDate = today();
@@ -123,7 +126,7 @@ function renderTasks(){
   if(canSeeAll()){
     html += `<div class="card"><b>নতুন টাস্ক দিন</b>
       <input id="tt" placeholder="টাস্কটা লিখুন">
-      <select id="tto">${TASK_ROLES.map(r=>`<option value="${r}">${r}-এর জন্য</option>`).join("")}</select>
+      <select id="tto">${allRoles().map(r=>`<option value="${r}">${r}-এর জন্য</option>`).join("")}</select>
       ${tasks.length?'':`<button class="grey" id="tstart">এপিএমের ৬টা শুরুর টাস্ক বসান</button>`}
       <button id="tadd">টাস্ক দিন</button></div>`;
   }
@@ -223,9 +226,12 @@ function renderSettings(){
   if(isOwner()){
     html += `<div class="card"><b>নতুন কর্মী যোগ করুন (শুধু মালিক)</b>
       <input id="nn" placeholder="নাম">
-      <select id="nr">${ROLES.map(r=>`<option>${r}</option>`).join("")}</select>
+      <select id="nr">${allRoles().map(r=>`<option>${r}</option>`).join("")}</select>
       <input id="np" inputmode="numeric" placeholder="তার পিন (৪ সংখ্যা)">
-      <button id="add">যোগ করুন</button></div>`;
+      <button id="add">যোগ করুন</button></div>
+      <div class="card"><b>নতুন পদ বানান (যেমন ফিনিশিং সুপারভাইজার)</b>
+      <input id="rn" placeholder="পদের নাম">
+      <button id="radd">পদ যোগ করুন</button></div>`;
   }
   b.innerHTML = html;
   document.getElementById("pc").onclick = async () => {
@@ -236,6 +242,14 @@ function renderSettings(){
     await setDoc(doc(db,"people",p.id), {...p, pin:n});
     alert("পিন বদলেছে");
     document.getElementById("op").value=""; document.getElementById("npn").value="";
+  };
+  const ra = document.getElementById("radd");
+  if(ra) ra.onclick = async () => {
+    const name = document.getElementById("rn").value.trim();
+    if(!name){ alert("পদের নাম লিখুন"); return; }
+    if(allRoles().includes(name) || name==="মালিক"){ alert("এই পদ আগেই আছে"); return; }
+    await addDoc(collection(db,"roles"), {name});
+    alert("পদ যোগ হয়েছে");
   };
   const ad = document.getElementById("add");
   if(ad) ad.onclick = async () => {
