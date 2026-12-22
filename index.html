@@ -365,12 +365,12 @@ function renderRS(){
   let html = `<div class="card"><b>UNIT-4 — অল রানিং স্টাইল এন্ড গ্যাদারিং</b>
     <div class="small">ডানে-বাঁয়ে সরিয়ে দেখুন। ${canEdit?'আপনি লিখতে পারবেন।':'শুধু দেখতে পারবেন।'}</div>
     <select id="rsf"><option value="">সব লাইন</option>${LINES.map(l=>`<option value="${l}" ${String(l)===rsFilter?'selected':''}>লাইন ${l}</option>`).join("")}</select>
-    ${canEdit?'<input id="rsn" type="number" inputmode="numeric" min="1" max="200" placeholder="কয়টা সারি যোগ করবেন? (যেমন ৫০)"><button id="rsadd">+ সারি যোগ করুন</button><div style="display:flex;gap:6px"><button class="grey" data-rq="1">+১</button><button class="grey" data-rq="5">+৫</button><button class="grey" data-rq="10">+১০</button><button class="grey" data-rq="50">+৫০</button></div>':''}
+    ${canEdit?'<input id="rsn" type="number" inputmode="numeric" min="1" max="500" placeholder="কয়টা সারি যোগ করবেন? (যেমন ৫০)"><button id="rsadd">+ সারি যোগ করুন</button><div style="display:flex;gap:6px"><button class="grey" data-rq="1">+১</button><button class="grey" data-rq="5">+৫</button><button class="grey" data-rq="10">+১০</button><button class="grey" data-rq="50">+৫০</button></div>':''}
     <button id="rsprint" class="grey">⬇ ডাউনলোড / প্রিন্ট</button></div>`;
   html += `<div style="overflow-x:auto;background:#fff;border-radius:10px"><table style="border-collapse:collapse;min-width:1700px"><thead><tr><th style="${th}">সিরিয়াল</th>${RS_COLS.map(c=>`<th style="${th}">${c[1]}</th>`).join("")}${canEdit?`<th style="${th}"></th>`:''}</tr></thead><tbody>`;
   shown.forEach((id, n) => {
     const r = rsData[id];
-    html += `<tr><td style="${td}"><b>${n+1}</b></td>${RS_COLS.map(c => `<td style="${td}">${canEdit?`<input data-rf="${c[0]}" data-rid="${id}" value="${esc(r[c[0]]||"")}" style="width:105px;margin:0;padding:6px;font-size:14px">`:esc(r[c[0]]||"")}</td>`).join("")}${canEdit?`<td style="${td}"><button class="red" data-rdel="${id}" style="margin:0;padding:6px;font-size:14px;width:auto">মুছুন</button></td>`:''}</tr>`;
+    html += `<tr><td style="${td}"><b>${n+1}</b></td>${RS_COLS.map(c => `<td style="${td}">${canEdit?`<input data-rf="${c[0]}" data-rid="${id}" value="${esc(r[c[0]]||"")}" style="width:105px;margin:0;padding:6px;font-size:14px">`:esc(r[c[0]]||"")}</td>`).join("")}${canEdit?`<td style="${td}"><button class="red" data-rdel="${id}" style="margin:0;padding:8px 12px;font-size:15px;width:auto">🗑 মুছুন</button></td>`:''}</tr>`;
   });
   html += `</tbody></table></div>`;
   if(!shown.length) html += `<div class="card small">কোনো সারি নেই</div>`;
@@ -378,7 +378,7 @@ function renderRS(){
   document.getElementById("rsf").onchange = (e) => { rsFilter = e.target.value; render(); };
   const ra2 = document.getElementById("rsadd");
   const addRows = async (cnt) => {
-    cnt = Math.min(Math.max(parseInt(cnt) || 0, 0), 200);
+    cnt = Math.min(Math.max(parseInt(cnt) || 0, 0), 500);
     if(!cnt){ alert("কয়টা সারি লাগবে সেই সংখ্যা লিখুন"); return; }
     const nums = Object.keys(rsData).map(k => Number(k.slice(1)));
     let nx = (nums.length ? Math.max(...nums) : 0);
@@ -386,12 +386,23 @@ function renderRS(){
   };
   if(ra2) ra2.onclick = async () => { const v = document.getElementById("rsn").value; await addRows(v); document.getElementById("rsn").value = ""; };
   b.querySelectorAll("[data-rq]").forEach(btn => btn.onclick = async () => { await addRows(btn.dataset.rq); });
+  const rm = document.getElementById("rsminus");
+  if(rm) rm.onclick = async () => {
+    const v = parseInt(document.getElementById("rsn").value) || 0;
+    if(!v){ alert("কয়টা সারি কমাবেন সেই সংখ্যা ঘরে লিখুন"); return; }
+    const all = Object.keys(rsData).sort((a,b)=>Number(a.slice(1))-Number(b.slice(1)));
+    const del = all.slice(Math.max(0, all.length - v));
+    if(!del.length) return;
+    if(!confirm("শেষ থেকে " + del.length + "টা সারি মুছে যাবে, ঠিক আছে?")) return;
+    for(const id of del){ await deleteDoc(doc(db,"rs",id)); }
+    document.getElementById("rsn").value = "";
+  };
   b.querySelectorAll("[data-rf]").forEach(el => el.onchange = async () => {
     const id = el.dataset.rid; const r = rsData[id] || {};
     await setDoc(doc(db,"rs",id), {...r, [el.dataset.rf]: el.value.trim()});
   });
   b.querySelectorAll("[data-rdel]").forEach(btn => btn.onclick = async () => {
-    if(confirm("এই সারি মুছে ফেলবেন?")) await deleteDoc(doc(db,"rs",btn.dataset.rdel));
+    if(confirm("শুধু এই একটা সারি মুছে যাবে, ঠিক আছে?")) await deleteDoc(doc(db,"rs",btn.dataset.rdel));
   });
   const rp = document.getElementById("rsprint");
   if(rp) rp.onclick = () => {
