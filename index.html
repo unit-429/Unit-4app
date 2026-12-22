@@ -519,7 +519,15 @@ function renderRecords(){
   b.innerHTML = html;
   document.getElementById("vd").onchange = (e) => { viewDate = e.target.value || today(); render(); };
   const sqi = document.getElementById("sq");
-  if(sqi) sqi.onchange = (e) => { staffQ = e.target.value.trim(); render(); };
+  if(sqi){
+    sqi.oninput = (e) => {
+      staffQ = e.target.value.trim();
+      const pos = e.target.selectionStart;
+      render();
+      const n = document.getElementById("sq");
+      if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(x){} }
+    };
+  }
   document.getElementById("vm").onchange = (e) => { viewMonth = e.target.value || today().slice(0,7); render(); };
 }
 render();
