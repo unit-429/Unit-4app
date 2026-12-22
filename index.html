@@ -194,6 +194,7 @@ function renderProblems(){
       <select id="pl">${LINES.map(l=>`<option value="${l}">লাইন ${l}</option>`).join("")}</select>
       <select id="pk">${Object.keys(KINDS).map(k=>`<option>${k}</option>`).join("")}</select>
       <textarea id="pt" rows="2" placeholder="নিজে কিছু লিখতে চাইলে লিখুন"></textarea>
+      <button class="grey" id="pmic">🎤 মুখে বলে লিখুন</button>
       <button class="red" id="padd">সমস্যা পাঠান</button></div>`;
   }
   html += `<div class="card"><b>চলমান সমস্যা (${problems.length})</b></div>`;
@@ -216,6 +217,18 @@ function renderProblems(){
   tickTimers();
   if(ticker) clearInterval(ticker);
   ticker = setInterval(tickTimers, 1000);
+  const pm = document.getElementById("pmic");
+  if(pm) pm.onclick = () => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if(!SR){ alert("এই ব্রাউজারে ভয়েস চলে না। ক্রোম ব্রাউজারে খুলুন"); return; }
+    const rec = new SR(); rec.lang = "bn-BD"; rec.interimResults = false; rec.maxAlternatives = 1;
+    pm.textContent = "🎤 বলুন... শুনছি"; pm.style.background = "#dc2626";
+    const reset = () => { pm.textContent = "🎤 মুখে বলে লিখুন"; pm.style.background = ""; };
+    rec.onresult = (e) => { const t = e.results[0][0].transcript; const box = document.getElementById("pt"); box.value = (box.value ? box.value + " " : "") + t; };
+    rec.onerror = () => { reset(); alert("শুনতে পারিনি, আবার চেষ্টা করুন। মাইকের অনুমতি দিন"); };
+    rec.onend = reset;
+    rec.start();
+  };
   const pa = document.getElementById("padd");
   if(pa) pa.onclick = async () => {
     const kind = document.getElementById("pk").value; const text = document.getElementById("pt").value.trim();
