@@ -70,6 +70,11 @@ let plog = [];
 onSnapshot(collection(db,"problemlog"), s => { plog = s.docs.map(d => ({id:d.id, ...d.data()})); render(); });
 let ship = {};
 onSnapshot(collection(db,"hm"), s => { ship = {}; s.docs.forEach(d => { ship[d.id] = d.data(); }); if(tab==='hm'){ const a = document.activeElement; if(!(a && a.tagName==='INPUT' && a.closest('#body'))) render(); } });
+let rsData = {};
+onSnapshot(collection(db,"rs"), s => { rsData = {}; s.docs.forEach(d => { rsData[d.id] = d.data(); }); if(tab==='rs'){ const a = document.activeElement; if(!(a && a.tagName==='INPUT' && a.closest('#body'))) render(); } });
+let rsFilter = "";
+const RS_COLS = [["line","লাইন নম্বর"],["buyer","বায়ার"],["job","জব নম্বর"],["order","অর্ডার নম্বর"],["style","স্টাইল"],["color","কালার"],["qty","অর্ডার কোয়ান্টিটি"],["pin","প্রিভিয়াস ইনপুট"],["tin","টুডে ইনপুট"],["totin","টোটাল ইনপুট"],["pout","প্রিভিয়াস আউটপুট"],["tout","টুডে আউটপুট"],["totout","টোটাল আউটপুট"],["bal","ইনপুট টু আউটপুট ব্যালেন্স"],["rej","রিজেক্ট"],["punch","পাঞ্চ ব্যালেন্স"]];
+const RS_EDIT_ROLES = ["রিপোর্টার","ইনপুট সুপারভাইজার"];
 const FIN_ROLES = ["ফিনিশিং ইনচার্জ","ফিনিশিং ম্যানেজার"];
 const HM_CHECKS = [["ready","ইন্সপেকশনের জন্য রেডি"],["qc","কিউএর কাছে দেওয়া আছে"],["done","ইন্সপেকশন ডান"],["short","ইনপুট শর্ট"],["label","লেবেল লাগাতে হবে"]];
 let viewDate = today();
@@ -84,6 +89,7 @@ function render(){
       <button id="t1" class="${tab==='tasks'?'':'grey'}">টাস্ক</button>
       <button id="t2" class="${tab==='prob'?'':'grey'}">সমস্যা</button>
       <button id="t5" class="${tab==='hm'?'':'grey'}">H&M</button>
+      <button id="t6" class="${tab==='rs'?'':'grey'}">রানিং স্টাইল</button>
       ${canSeeAll()?`<button id="t3" class="${tab==='rec'?'':'grey'}">হিসাব</button><button id="t4" class="${tab==='ppl'?'':'grey'}">টিম</button>`:''}
     </div>
     <div id="body"></div>`;
@@ -92,9 +98,10 @@ function render(){
   document.getElementById("t1").onclick = () => { tab='tasks'; render(); };
   document.getElementById("t2").onclick = () => { tab='prob'; render(); };
   document.getElementById("t5").onclick = () => { tab='hm'; render(); };
+  document.getElementById("t6").onclick = () => { tab='rs'; render(); };
   const t3 = document.getElementById("t3"); if(t3) t3.onclick = () => { tab='rec'; render(); };
   const t4 = document.getElementById("t4"); if(t4) t4.onclick = () => { tab='ppl'; render(); };
-  if(tab==='tasks') renderTasks(); else if(tab==='prob') renderProblems(); else if(tab==='ppl') renderPeople(); else if(tab==='set') renderSettings(); else if(tab==='hm') renderHM(); else renderRecords();
+  if(tab==='tasks') renderTasks(); else if(tab==='prob') renderProblems(); else if(tab==='ppl') renderPeople(); else if(tab==='set') renderSettings(); else if(tab==='hm') renderHM(); else if(tab==='rs') renderRS(); else renderRecords();
 }
 function isOwner(){ return me && (me.role==="মালিক" || me.admin); }
 function canSeeAll(){ return isOwner(); }
@@ -326,6 +333,50 @@ function renderHM(){
     const i = el.dataset.i; const r = ship["s"+i] || {};
     await setDoc(doc(db,"hm","s"+i), {...r, [el.dataset.f]: el.value.trim()});
   });
+}
+
+function renderRS(){
+  const b = document.getElementById("body");
+  const canEdit = isOwner() || RS_EDIT_ROLES.includes(me.role);
+  const th = "padding:8px;border:1px solid #94a3b8;background:#0f766e;color:#fff;font-size:13px;white-space:nowrap";
+  const td = "padding:4px;border:1px solid #cbd5e1;text-align:center;background:#fff";
+  const ids = Object.keys(rsData).sort((a,b)=>Number(a.slice(1))-Number(b.slice(1)));
+  const shown = ids.filter(id => !rsFilter || String(rsData[id].line||"").trim() === rsFilter);
+  let html = `<div class="card"><b>UNIT-4 — অল রানিং স্টাইল এন্ড গ্যাদারিং</b>
+    <div class="small">ডানে-বাঁয়ে সরিয়ে দেখুন। ${canEdit?'আপনি লিখতে পারবেন।':'শুধু দেখতে পারবেন।'}</div>
+    <select id="rsf"><option value="">সব লাইন</option>${LINES.map(l=>`<option value="${l}" ${String(l)===rsFilter?'selected':''}>লাইন ${l}</option>`).join("")}</select>
+    ${canEdit?'<button id="rsadd">+ নতুন সারি যোগ করুন</button>':''}
+    <button id="rsprint" class="grey">⬇ ডাউনলোড / প্রিন্ট</button></div>`;
+  html += `<div style="overflow-x:auto;background:#fff;border-radius:10px"><table style="border-collapse:collapse;min-width:1700px"><thead><tr><th style="${th}">সিরিয়াল</th>${RS_COLS.map(c=>`<th style="${th}">${c[1]}</th>`).join("")}${canEdit?`<th style="${th}"></th>`:''}</tr></thead><tbody>`;
+  shown.forEach((id, n) => {
+    const r = rsData[id];
+    html += `<tr><td style="${td}"><b>${n+1}</b></td>${RS_COLS.map(c => `<td style="${td}">${canEdit?`<input data-rf="${c[0]}" data-rid="${id}" value="${esc(r[c[0]]||"")}" style="width:105px;margin:0;padding:6px;font-size:14px">`:esc(r[c[0]]||"")}</td>`).join("")}${canEdit?`<td style="${td}"><button class="red" data-rdel="${id}" style="margin:0;padding:6px;font-size:14px;width:auto">মুছুন</button></td>`:''}</tr>`;
+  });
+  html += `</tbody></table></div>`;
+  if(!shown.length) html += `<div class="card small">কোনো সারি নেই</div>`;
+  b.innerHTML = html;
+  document.getElementById("rsf").onchange = (e) => { rsFilter = e.target.value; render(); };
+  const ra2 = document.getElementById("rsadd");
+  if(ra2) ra2.onclick = async () => {
+    const nums = Object.keys(rsData).map(k => Number(k.slice(1)));
+    const nx = (nums.length ? Math.max(...nums) : 0) + 1;
+    await setDoc(doc(db,"rs","r"+nx), {line: rsFilter || ""});
+  };
+  b.querySelectorAll("[data-rf]").forEach(el => el.onchange = async () => {
+    const id = el.dataset.rid; const r = rsData[id] || {};
+    await setDoc(doc(db,"rs",id), {...r, [el.dataset.rf]: el.value.trim()});
+  });
+  b.querySelectorAll("[data-rdel]").forEach(btn => btn.onclick = async () => {
+    if(confirm("এই সারি মুছে ফেলবেন?")) await deleteDoc(doc(db,"rs",btn.dataset.rdel));
+  });
+  const rp = document.getElementById("rsprint");
+  if(rp) rp.onclick = () => {
+    const rows = shown.map((id, n) => { const r = rsData[id]; return "<tr><td>"+(n+1)+"</td>"+RS_COLS.map(c => "<td>"+esc(r[c[0]])+"</td>").join("")+"</tr>"; });
+    const w = window.open("","_blank");
+    if(!w){ alert("পপআপ আটকে গেছে, ব্রাউজারে অনুমতি দিন"); return; }
+    w.document.write("<html><head><meta charset='UTF-8'><title>রানিং স্টাইল "+today()+"</title><style>@page{size:landscape}body{font-family:sans-serif}table{border-collapse:collapse;width:100%;font-size:10px}th,td{border:1px solid #333;padding:3px;text-align:center}th{background:#ddd}</style></head><body><h3>UNIT-4 — অল রানিং স্টাইল এন্ড গ্যাদারিং — "+today()+(rsFilter?" — লাইন "+rsFilter:"")+"</h3><table><tr><th>সিরিয়াল</th>"+RS_COLS.map(c => "<th>"+c[1]+"</th>").join("")+"</tr>"+rows.join("")+"</table><script>setTimeout(function(){window.print()},400)<\/script></body></html>");
+    w.document.close();
+  };
 }
 
 function renderPeople(){
