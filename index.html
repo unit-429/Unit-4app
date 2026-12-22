@@ -66,6 +66,9 @@ onSnapshot(collection(db,"records"), s => { records = s.docs.map(d => ({id:d.id,
 onSnapshot(collection(db,"roles"), s => { extraRoles = s.docs.map(d => d.data().name); render(); });
 let plog = [];
 onSnapshot(collection(db,"problemlog"), s => { plog = s.docs.map(d => ({id:d.id, ...d.data()})); render(); });
+let ship = {};
+onSnapshot(collection(db,"hm"), s => { ship = {}; s.docs.forEach(d => { ship[d.id] = d.data(); }); if(tab==='hm'){ const a = document.activeElement; if(!(a && a.tagName==='INPUT' && a.closest('#body'))) render(); } });
+const HM_CHECKS = [["ready","ইন্সপেকশনের জন্য রেডি"],["qc","কিউএর কাছে দেওয়া আছে"],["done","ইন্সপেকশন ডান"],["short","ইনপুট শর্ট"],["label","লেবেল লাগাতে হবে"]];
 let viewDate = today();
 let viewMonth = today().slice(0,7);
 
@@ -77,6 +80,7 @@ function render(){
     <div class="tabs">
       <button id="t1" class="${tab==='tasks'?'':'grey'}">টাস্ক</button>
       <button id="t2" class="${tab==='prob'?'':'grey'}">সমস্যা</button>
+      <button id="t5" class="${tab==='hm'?'':'grey'}">H&M</button>
       ${canSeeAll()?`<button id="t3" class="${tab==='rec'?'':'grey'}">হিসাব</button><button id="t4" class="${tab==='ppl'?'':'grey'}">টিম</button>`:''}
     </div>
     <div id="body"></div>`;
@@ -84,9 +88,10 @@ function render(){
   document.getElementById("menu").onclick = () => { tab='set'; render(); };
   document.getElementById("t1").onclick = () => { tab='tasks'; render(); };
   document.getElementById("t2").onclick = () => { tab='prob'; render(); };
+  document.getElementById("t5").onclick = () => { tab='hm'; render(); };
   const t3 = document.getElementById("t3"); if(t3) t3.onclick = () => { tab='rec'; render(); };
   const t4 = document.getElementById("t4"); if(t4) t4.onclick = () => { tab='ppl'; render(); };
-  if(tab==='tasks') renderTasks(); else if(tab==='prob') renderProblems(); else if(tab==='ppl') renderPeople(); else if(tab==='set') renderSettings(); else renderRecords();
+  if(tab==='tasks') renderTasks(); else if(tab==='prob') renderProblems(); else if(tab==='ppl') renderPeople(); else if(tab==='set') renderSettings(); else if(tab==='hm') renderHM(); else renderRecords();
 }
 function isOwner(){ return me && (me.role==="মালিক" || me.admin); }
 function canSeeAll(){ return isOwner(); }
@@ -259,6 +264,29 @@ function renderSettings(){
     document.getElementById("nn").value=""; document.getElementById("np").value="";
     alert("যোগ হয়েছে");
   };
+}
+
+function renderHM(){
+  const b = document.getElementById("body");
+  let html = `<div class="card"><b>H&M শিপমেন্ট ট্র্যাকিং</b><div class="small">ফিনিশিং ইনচার্জ টিক দেবেন, মালিক অর্ডার ও স্টাইল লিখবেন</div></div>`;
+  for(let i=1;i<=40;i++){
+    const r = ship["s"+i] || {};
+    html += `<div class="card"><b>সিরিয়াল ${i}</b>
+      ${isOwner()?`<input data-f="order" data-i="${i}" value="${esc(r.order||"")}" placeholder="অর্ডার নম্বর">
+      <input data-f="style" data-i="${i}" value="${esc(r.style||"")}" placeholder="স্টাইল">`:`<div>অর্ডার: ${esc(r.order||"-")} | স্টাইল: ${esc(r.style||"-")}</div>`}
+      ${HM_CHECKS.map(c => `<label style="display:flex;align-items:center;gap:10px;margin-top:10px;font-size:17px"><input type="checkbox" style="width:28px;height:28px;margin:0" data-c="${c[0]}" data-i="${i}" ${r[c[0]]?'checked':''}> ${c[1]}</label>`).join("")}
+      ${isOwner()?`<input data-f="remarks" data-i="${i}" value="${esc(r.remarks||"")}" placeholder="রিমার্কস">`:`<div class="small">রিমার্কস: ${esc(r.remarks||"-")}</div>`}
+    </div>`;
+  }
+  b.innerHTML = html;
+  b.querySelectorAll("[data-c]").forEach(el => el.onchange = async () => {
+    const i = el.dataset.i; const r = ship["s"+i] || {};
+    await setDoc(doc(db,"hm","s"+i), {...r, [el.dataset.c]: el.checked});
+  });
+  b.querySelectorAll("[data-f]").forEach(el => el.onchange = async () => {
+    const i = el.dataset.i; const r = ship["s"+i] || {};
+    await setDoc(doc(db,"hm","s"+i), {...r, [el.dataset.f]: el.value.trim()});
+  });
 }
 
 function renderPeople(){
