@@ -63,7 +63,25 @@ function esc(s){ return String(s||"").replace(/[&<>\"']/g, c => ({"&":"&amp;","<
 
 onSnapshot(collection(db,"people"), s => { people = s.docs.map(d => ({id:d.id, ...d.data()})); render(); });
 onSnapshot(collection(db,"tasks"), s => { tasks = s.docs.map(d => ({id:d.id, ...d.data()})); render(); });
-onSnapshot(collection(db,"problems"), s => { problems = s.docs.map(d => ({id:d.id, ...d.data()})).sort((a,b)=>(b.at||0)-(a.at||0)); render(); });
+let seenProb = null;
+let unseen = 0;
+const NOTIFY_ROLES = ["ইনচার্জ","APM"];
+function beep(){ try{ const C = window.AudioContext||window.webkitAudioContext; const c = new C(); const o = c.createOscillator(); const g = c.createGain(); o.connect(g); g.connect(c.destination); o.frequency.value = 880; g.gain.value = 0.3; o.start(); setTimeout(()=>{o.stop();c.close();},700); }catch(e){} }
+function notifyNew(p){
+  if(!me || !(NOTIFY_ROLES.includes(me.role) || isOwner())) return;
+  if(p.byId === me.id) return;
+  const msg = "লাইন " + p.line + " এ " + (p.kind||"সমস্যা") + (p.text ? " - " + p.text : "");
+  beep();
+  if(navigator.vibrate) navigator.vibrate([300,150,300]);
+  try{ if("Notification" in window && Notification.permission === "granted"){ new Notification("UNIT-4 নতুন সমস্যা", {body: msg}); } }catch(e){}
+  if(tab !== 'prob') unseen++;
+}
+onSnapshot(collection(db,"problems"), s => {
+  problems = s.docs.map(d => ({id:d.id, ...d.data()})).sort((a,b)=>(b.at||0)-(a.at||0));
+  if(seenProb === null){ seenProb = new Set(problems.map(p=>p.id)); }
+  else { problems.forEach(p => { if(!seenProb.has(p.id)){ seenProb.add(p.id); notifyNew(p); } }); }
+  render();
+});
 onSnapshot(collection(db,"records"), s => { records = s.docs.map(d => ({id:d.id, ...d.data()})); render(); });
 onSnapshot(collection(db,"roles"), s => { extraRoles = s.docs.map(d => d.data().name); render(); });
 let plog = [];
@@ -87,7 +105,7 @@ function render(){
     <button class="grey" id="out">বের হন</button><button class="grey" id="menu">⋮ সেটিংস</button></div>
     <div class="tabs">
       <button id="t1" class="${tab==='tasks'?'':'grey'}">টাস্ক</button>
-      <button id="t2" class="${tab==='prob'?'':'grey'}">সমস্যা</button>
+      <button id="t2" class="${tab==='prob'?'':'grey'}">সমস্যা${unseen>0?` <span style="background:#dc2626;color:#fff;border-radius:10px;padding:1px 7px">${unseen}</span>`:''}</button>
       <button id="t5" class="${tab==='hm'?'':'grey'}">H&M</button>
       <button id="t6" class="${tab==='rs'?'':'grey'}">রানিং স্টাইল</button>
       ${canSeeAll()?`<button id="t3" class="${tab==='rec'?'':'grey'}">হিসাব</button><button id="t4" class="${tab==='ppl'?'':'grey'}">টিম</button>`:''}
@@ -96,7 +114,9 @@ function render(){
   document.getElementById("out").onclick = () => { localStorage.removeItem("u4me"); me=null; render(); };
   document.getElementById("menu").onclick = () => { tab='set'; render(); };
   document.getElementById("t1").onclick = () => { tab='tasks'; render(); };
-  document.getElementById("t2").onclick = () => { tab='prob'; render(); };
+  document.getElementById("t2").onclick = () => { tab='prob'; unseen = 0; render(); };
+  if(tab==='prob') unseen = 0;
+  try{ if("Notification" in window && Notification.permission === "default" && (NOTIFY_ROLES.includes(me.role) || isOwner())) Notification.requestPermission(); }catch(e){}
   document.getElementById("t5").onclick = () => { tab='hm'; render(); };
   document.getElementById("t6").onclick = () => { tab='rs'; render(); };
   const t3 = document.getElementById("t3"); if(t3) t3.onclick = () => { tab='rec'; render(); };
@@ -345,7 +365,7 @@ function renderRS(){
   let html = `<div class="card"><b>UNIT-4 — অল রানিং স্টাইল এন্ড গ্যাদারিং</b>
     <div class="small">ডানে-বাঁয়ে সরিয়ে দেখুন। ${canEdit?'আপনি লিখতে পারবেন।':'শুধু দেখতে পারবেন।'}</div>
     <select id="rsf"><option value="">সব লাইন</option>${LINES.map(l=>`<option value="${l}" ${String(l)===rsFilter?'selected':''}>লাইন ${l}</option>`).join("")}</select>
-    ${canEdit?'<button id="rsadd">+ নতুন সারি যোগ করুন</button>':''}
+    ${canEdit?'<input id="rsn" type="number" inputmode="numeric" min="1" max="200" placeholder="কয়টা সারি যোগ করবেন? (যেমন ৫০)"><button id="rsadd">+ সারি যোগ করুন</button><div style="display:flex;gap:6px"><button class="grey" data-rq="1">+১</button><button class="grey" data-rq="5">+৫</button><button class="grey" data-rq="10">+১০</button><button class="grey" data-rq="50">+৫০</button></div>':''}
     <button id="rsprint" class="grey">⬇ ডাউনলোড / প্রিন্ট</button></div>`;
   html += `<div style="overflow-x:auto;background:#fff;border-radius:10px"><table style="border-collapse:collapse;min-width:1700px"><thead><tr><th style="${th}">সিরিয়াল</th>${RS_COLS.map(c=>`<th style="${th}">${c[1]}</th>`).join("")}${canEdit?`<th style="${th}"></th>`:''}</tr></thead><tbody>`;
   shown.forEach((id, n) => {
@@ -357,11 +377,15 @@ function renderRS(){
   b.innerHTML = html;
   document.getElementById("rsf").onchange = (e) => { rsFilter = e.target.value; render(); };
   const ra2 = document.getElementById("rsadd");
-  if(ra2) ra2.onclick = async () => {
+  const addRows = async (cnt) => {
+    cnt = Math.min(Math.max(parseInt(cnt) || 0, 0), 200);
+    if(!cnt){ alert("কয়টা সারি লাগবে সেই সংখ্যা লিখুন"); return; }
     const nums = Object.keys(rsData).map(k => Number(k.slice(1)));
-    const nx = (nums.length ? Math.max(...nums) : 0) + 1;
-    await setDoc(doc(db,"rs","r"+nx), {line: rsFilter || ""});
+    let nx = (nums.length ? Math.max(...nums) : 0);
+    for(let i=0;i<cnt;i++){ nx++; await setDoc(doc(db,"rs","r"+nx), {line: rsFilter || ""}); }
   };
+  if(ra2) ra2.onclick = async () => { const v = document.getElementById("rsn").value; await addRows(v); document.getElementById("rsn").value = ""; };
+  b.querySelectorAll("[data-rq]").forEach(btn => btn.onclick = async () => { await addRows(btn.dataset.rq); });
   b.querySelectorAll("[data-rf]").forEach(el => el.onchange = async () => {
     const id = el.dataset.rid; const r = rsData[id] || {};
     await setDoc(doc(db,"rs",id), {...r, [el.dataset.rf]: el.value.trim()});
