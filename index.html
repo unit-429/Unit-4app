@@ -97,6 +97,7 @@ const FIN_ROLES = ["ফিনিশিং ইনচার্জ","ফিনি�
 const HM_CHECKS = [["ready","ইন্সপেকশনের জন্য রেডি"],["qc","কিউএর কাছে দেওয়া আছে"],["done","ইন্সপেকশন ডান"],["short","ইনপুট শর্ট"],["label","লেবেল লাগাতে হবে"]];
 let viewDate = today();
 let viewMonth = today().slice(0,7);
+let staffQ = "";
 
 function render(){
   if(!me){ return renderLogin(); }
@@ -321,7 +322,7 @@ function renderHM(){
   html += `<div style="overflow-x:auto;background:#fff;border-radius:10px"><table style="border-collapse:collapse;min-width:900px"><thead><tr>
     <th style="${th}">সিরিয়াল</th><th style="${th}">অর্ডার নম্বর</th><th style="${th}">স্টাইল</th><th style="${th}">অর্ডার কোয়ান্টিটি</th>
     ${HM_CHECKS.map(c => `<th style="${th}">${c[1]}</th>`).join("")}
-    <th style="${th}">মালিকের রিমার্কস</th><th style="${th}">ফিনিশিং ম্যানেজারের রিমার্কস</th><th style="${th}">ফিনিশিং ইনচার্জের রিমার্কস</th></tr></thead><tbody>`;
+    <th style="${th}">মালিকের রিমার্কস</th><th style="${th}">ফিনিশিং ম্যানেজারের রিমার্কস</th><th style="${th}">ফিনিশিং ইনচার্জের রিমার্কস</th><th style="${th}">সবার রিমার্কস</th></tr></thead><tbody>`;
   for(let i=1;i<=40;i++){
     const r = ship["s"+i] || {};
     const rem = (f, who, can) => can ? `<input data-f="${f}" data-i="${i}" value="${esc(r[f]||"")}" placeholder="${who}" style="width:160px;margin:0;padding:6px;font-size:14px">` : (r[f] ? `<div style="font-size:13px;text-align:left"><b>${who}:</b> ${esc(r[f])}</div>` : "");
@@ -329,7 +330,7 @@ function renderHM(){
     const fld = (f, w) => (isOwner()) ? `<input data-f="${f}" data-i="${i}" value="${esc(r[f]||"")}" style="width:${w}px;margin:0;padding:6px;font-size:14px">` : esc(r[f]||"");
     html += `<tr><td style="${td}"><b>${i}</b></td><td style="${td}">${fld("order",110)}</td><td style="${td}">${fld("style",110)}</td><td style="${td}">${fld("qty",100)}</td>
       ${HM_CHECKS.map(c => `<td style="${td}"><input type="checkbox" style="width:26px;height:26px;margin:0" data-c="${c[0]}" data-i="${i}" ${r[c[0]]?'checked':''} ${canTick?'':'disabled'}></td>`).join("")}
-      <td style="${td}">${rem("rOwner","মালিক",isOwner())}</td><td style="${td}">${rem("rMgr","ফিনিশিং ম্যানেজার",me.role==="ফিনিশিং ম্যানেজার")}</td><td style="${td}">${rem("rInc","ফিনিশিং ইনচার্জ",me.role==="ফিনিশিং ইনচার্জ")}</td></tr>`;
+      <td style="${td}">${rem("rOwner","মালিক",isOwner())}</td><td style="${td}">${rem("rMgr","ফিনিশিং ম্যানেজার",me.role==="ফিনিশিং ম্যানেজার")}</td><td style="${td}">${rem("rInc","ফিনিশিং ইনচার্জ",me.role==="ফিনিশিং ইনচার্জ")}</td><td style="${td}"><div style="font-size:13px;text-align:left;white-space:pre-wrap">${esc(r.rAll||"")}</div><input data-all="${i}" placeholder="আপনার রিমার্কস লিখুন" style="width:170px;margin:4px 0 0;padding:6px;font-size:14px"></td></tr>`;
   }
   html += `</tbody></table></div>`;
   b.innerHTML = html;
@@ -349,28 +350,62 @@ function renderHM(){
     const i = el.dataset.i; const r = ship["s"+i] || {};
     await setDoc(doc(db,"hm","s"+i), {...r, [el.dataset.c]: el.checked});
   });
+  b.querySelectorAll("[data-all]").forEach(el => el.onchange = async () => {
+    const v = el.value.trim(); if(!v) return;
+    const i = el.dataset.all; const r = ship["s"+i] || {};
+    const line = v + " — " + me.name + " (" + me.role + "), " + today();
+    await setDoc(doc(db,"hm","s"+i), {...r, rAll: (r.rAll ? r.rAll + "\n" : "") + line});
+    el.value = "";
+  });
   b.querySelectorAll("[data-f]").forEach(el => el.onchange = async () => {
     const i = el.dataset.i; const r = ship["s"+i] || {};
     await setDoc(doc(db,"hm","s"+i), {...r, [el.dataset.f]: el.value.trim()});
   });
 }
 
+function colName(i){ let s=""; i++; while(i>0){ const m=(i-1)%26; s=String.fromCharCode(65+m)+s; i=Math.floor((i-1)/26);} return s; }
+function rsEval(id, ids, depth){
+  depth = depth || 0;
+  const row = rsData[id] || {};
+  const out = {};
+  RS_COLS.forEach(c => {
+    let v = row[c[0]];
+    if(typeof v === "string" && v.trim().startsWith("=")){
+      if(depth > 6){ out[c[0]] = "#LOOP"; return; }
+      try{
+        let ex = v.trim().slice(1).toUpperCase();
+        ex = ex.replace(/([A-Z]{1,2})(\d+)/g, (m, col, rn) => {
+          let ci = 0; for(const ch of col){ ci = ci*26 + (ch.charCodeAt(0)-64); } ci--;
+          const tid = ids[Number(rn)-1]; if(tid === undefined || ci < 0 || ci >= RS_COLS.length) return "0";
+          const val = (tid === id && depth === 0 && ci === RS_COLS.findIndex(x=>x[0]===c[0])) ? "0" : (rsEval(tid, ids, depth+1)[RS_COLS[ci][0]]);
+          const n = parseFloat(String(val).replace(/,/g,"")); return isNaN(n) ? "0" : String(n);
+        });
+        ex = ex.replace(/SUM\(([^)]*)\)/g, "($1)").replace(/,/g, "+");
+        if(!/^[0-9+\-*\/().\s]*$/.test(ex)){ out[c[0]] = "#ভুল"; return; }
+        const r = Function('"use strict";return (' + ex + ')')();
+        out[c[0]] = (typeof r === "number" && isFinite(r)) ? String(Math.round(r*100)/100) : "#ভুল";
+      }catch(e){ out[c[0]] = "#ভুল"; }
+    } else out[c[0]] = (v === undefined ? "" : v);
+  });
+  return out;
+}
 function renderRS(){
   const b = document.getElementById("body");
   const canEdit = isOwner() || RS_EDIT_ROLES.includes(me.role);
   const th = "padding:8px;border:1px solid #94a3b8;background:#0f766e;color:#fff;font-size:13px;white-space:nowrap";
   const td = "padding:4px;border:1px solid #cbd5e1;text-align:center;background:#fff";
   const ids = Object.keys(rsData).sort((a,b)=>Number(a.slice(1))-Number(b.slice(1)));
+  const calc = {}; ids.forEach(id => { calc[id] = rsEval(id, ids, 0); });
   const shown = ids.filter(id => !rsFilter || String(rsData[id].line||"").trim() === rsFilter);
   let html = `<div class="card"><b>UNIT-4 — অল রানিং স্টাইল এন্ড গ্যাদারিং</b>
     <div class="small">ডানে-বাঁয়ে সরিয়ে দেখুন। ${canEdit?'আপনি লিখতে পারবেন।':'শুধু দেখতে পারবেন।'}</div>
     <select id="rsf"><option value="">সব লাইন</option>${LINES.map(l=>`<option value="${l}" ${String(l)===rsFilter?'selected':''}>লাইন ${l}</option>`).join("")}</select>
     ${canEdit?'<input id="rsn" type="number" inputmode="numeric" min="1" max="500" placeholder="কয়টা সারি যোগ করবেন? (যেমন ৫০)"><button id="rsadd">+ সারি যোগ করুন</button><div style="display:flex;gap:6px"><button class="grey" data-rq="1">+১</button><button class="grey" data-rq="5">+৫</button><button class="grey" data-rq="10">+১০</button><button class="grey" data-rq="50">+৫০</button></div>':''}
     <button id="rsprint" class="grey">⬇ ডাউনলোড / প্রিন্ট</button></div>`;
-  html += `<div style="overflow-x:auto;background:#fff;border-radius:10px"><table style="border-collapse:collapse;min-width:1700px"><thead><tr><th style="${th}">সিরিয়াল</th>${RS_COLS.map(c=>`<th style="${th}">${c[1]}</th>`).join("")}${canEdit?`<th style="${th}"></th>`:''}</tr></thead><tbody>`;
+  html += `<div style="overflow-x:auto;background:#fff;border-radius:10px"><table style="border-collapse:collapse;min-width:1700px"><thead><tr><th style="${th}">সিরিয়াল</th>${RS_COLS.map((c,ci)=>`<th style="${th}">${c[1]}<br><span style="font-weight:normal;font-size:11px">(${colName(ci)})</span></th>`).join("")}${canEdit?`<th style="${th}"></th>`:''}</tr></thead><tbody>`;
   shown.forEach((id, n) => {
     const r = rsData[id];
-    html += `<tr><td style="${td}"><b>${n+1}</b></td>${RS_COLS.map(c => `<td style="${td}">${canEdit?`<input data-rf="${c[0]}" data-rid="${id}" value="${esc(r[c[0]]||"")}" style="width:105px;margin:0;padding:6px;font-size:14px">`:esc(r[c[0]]||"")}</td>`).join("")}${canEdit?`<td style="${td}"><button class="red" data-rdel="${id}" style="margin:0;padding:8px 12px;font-size:15px;width:auto">🗑 মুছুন</button></td>`:''}</tr>`;
+    html += `<tr><td style="${td}"><b>${n+1}</b></td>${RS_COLS.map(c => `<td style="${td}">${canEdit?`<input data-rf="${c[0]}" data-rid="${id}" value="${esc(String(r[c[0]]||"").startsWith("=") ? calc[id][c[0]] : (r[c[0]]||""))}" data-raw="${esc(r[c[0]]||"")}" style="width:105px;margin:0;padding:6px;font-size:14px">`:esc(r[c[0]]||"")}</td>`).join("")}${canEdit?`<td style="${td}"><button class="red" data-rdel="${id}" style="margin:0;padding:8px 12px;font-size:15px;width:auto">🗑 মুছুন</button></td>`:''}</tr>`;
   });
   html += `</tbody></table></div>`;
   if(!shown.length) html += `<div class="card small">কোনো সারি নেই</div>`;
@@ -397,6 +432,7 @@ function renderRS(){
     for(const id of del){ await deleteDoc(doc(db,"rs",id)); }
     document.getElementById("rsn").value = "";
   };
+  b.querySelectorAll("[data-rf]").forEach(el => { el.onfocus = () => { el.value = el.dataset.raw; }; });
   b.querySelectorAll("[data-rf]").forEach(el => el.onchange = async () => {
     const id = el.dataset.rid; const r = rsData[id] || {};
     await setDoc(doc(db,"rs",id), {...r, [el.dataset.rf]: el.value.trim()});
@@ -406,7 +442,7 @@ function renderRS(){
   });
   const rp = document.getElementById("rsprint");
   if(rp) rp.onclick = () => {
-    const rows = shown.map((id, n) => { const r = rsData[id]; return "<tr><td>"+(n+1)+"</td>"+RS_COLS.map(c => "<td>"+esc(r[c[0]])+"</td>").join("")+"</tr>"; });
+    const rows = shown.map((id, n) => { const r = rsData[id]; return "<tr><td>"+(n+1)+"</td>"+RS_COLS.map(c => "<td>"+esc(calc[id][c[0]])+"</td>").join("")+"</tr>"; });
     const w = window.open("","_blank");
     if(!w){ alert("পপআপ আটকে গেছে, ব্রাউজারে অনুমতি দিন"); return; }
     w.document.write("<html><head><meta charset='UTF-8'><title>রানিং স্টাইল "+today()+"</title><style>@page{size:landscape}body{font-family:sans-serif}table{border-collapse:collapse;width:100%;font-size:10px}th,td{border:1px solid #333;padding:3px;text-align:center}th{background:#ddd}</style></head><body><h3>UNIT-4 — অল রানিং স্টাইল এন্ড গ্যাদারিং — "+today()+(rsFilter?" — লাইন "+rsFilter:"")+"</h3><table><tr><th>সিরিয়াল</th>"+RS_COLS.map(c => "<th>"+c[1]+"</th>").join("")+"</tr>"+rows.join("")+"</table><script>setTimeout(function(){window.print()},400)<\/script></body></html>");
@@ -433,8 +469,10 @@ function renderRecords(){
   if(!canSeeAll()){ b.innerHTML = ""; return; }
   let html = `<div class="card"><b>তারিখ বেছে নিন</b>
     <input type="date" id="vd" value="${viewDate}"></div>`;
-  html += `<div class="card"><b>${viewDate} তারিখের টাস্ক</b></div>`;
-  const staff = people.filter(p => p.role !== "মালিক");
+  html += `<div class="card"><b>${viewDate} তারিখের টাস্ক</b><input id="sq" placeholder="🔍 কর্মীর নাম লিখে খুঁজুন" value="${esc(staffQ)}"></div>`;
+  const ORDER = ["APM","ইনচার্জ","সুপারভাইজার","ইনপুট সুপারভাইজার"];
+  const rk = (r) => { const i = ORDER.indexOf(r); return i < 0 ? 99 : i; };
+  const staff = people.filter(p => p.role !== "মালিক" && (!staffQ || (p.name||"").toLowerCase().includes(staffQ.toLowerCase()))).sort((a,b) => rk(a.role) - rk(b.role) || (a.name||"").localeCompare(b.name||""));
   if(!staff.length) html += `<div class="card small">কোনো কর্মী নেই</div>`;
   staff.forEach(p => {
     const mineTasks = tasks.filter(t => t.to === p.role || (t.toIds && t.toIds.includes(p.id)));
@@ -469,6 +507,8 @@ function renderRecords(){
     <div class="small">মোট সমস্যা: ${dayLog.length}টা</div></div>`;
   b.innerHTML = html;
   document.getElementById("vd").onchange = (e) => { viewDate = e.target.value || today(); render(); };
+  const sqi = document.getElementById("sq");
+  if(sqi) sqi.onchange = (e) => { staffQ = e.target.value.trim(); render(); };
   document.getElementById("vm").onchange = (e) => { viewMonth = e.target.value || today().slice(0,7); render(); };
 }
 render();
