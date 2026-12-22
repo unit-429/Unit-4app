@@ -56,7 +56,9 @@ let problems = [];
 let records = [];
 let tab = "tasks";
 
-function today(){ return new Date().toISOString().slice(0,10); }
+function today(){ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function yesterday(){ const d=new Date(Date.now()-86400000); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+let workDay = null;
 function esc(s){ return String(s||"").replace(/[&<>\"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
 
 onSnapshot(collection(db,"people"), s => { people = s.docs.map(d => ({id:d.id, ...d.data()})); render(); });
@@ -68,6 +70,7 @@ let plog = [];
 onSnapshot(collection(db,"problemlog"), s => { plog = s.docs.map(d => ({id:d.id, ...d.data()})); render(); });
 let ship = {};
 onSnapshot(collection(db,"hm"), s => { ship = {}; s.docs.forEach(d => { ship[d.id] = d.data(); }); if(tab==='hm'){ const a = document.activeElement; if(!(a && a.tagName==='INPUT' && a.closest('#body'))) render(); } });
+const FIN_ROLES = ["ফিনিশিং ইনচার্জ","ফিনিশিং ম্যানেজার"];
 const HM_CHECKS = [["ready","ইন্সপেকশনের জন্য রেডি"],["qc","কিউএর কাছে দেওয়া আছে"],["done","ইন্সপেকশন ডান"],["short","ইনপুট শর্ট"],["label","লেবেল লাগাতে হবে"]];
 let viewDate = today();
 let viewMonth = today().slice(0,7);
@@ -123,7 +126,8 @@ async function startTasks(){
 }
 function renderTasks(){
   const b = document.getElementById("body");
-  const day = today();
+  if(!workDay || (workDay!==today() && workDay!==yesterday())) workDay = today();
+  const day = workDay;
   const mine = isOwner() ? tasks : tasks.filter(t => t.to === me.role || (t.toIds && t.toIds.includes(me.id)));
   const doneKey = (t) => t.id + "_" + me.id + "_" + day;
   const isDone = (t) => records.find(r => r.id === doneKey(t));
@@ -135,7 +139,8 @@ function renderTasks(){
       ${tasks.length?'':`<button class="grey" id="tstart">এপিএমের ৬টা শুরুর টাস্ক বসান</button>`}
       <button id="tadd">টাস্ক দিন</button></div>`;
   }
-  html += `<div class="card"><b>আজকের টাস্ক</b> <span class="small">${day}</span></div>`;
+  html += `<div class="card"><b>টাস্কের তারিখ</b> <span class="small">${day}</span>
+    <div style="display:flex;gap:8px"><button id="dtY" class="${day===yesterday()?'':'grey'}">গতকাল</button><button id="dtT" class="${day===today()?'':'grey'}">আজ</button></div></div>`;
   if(!mine.length) html += `<div class="card small">কোনো টাস্ক নেই</div>`;
   mine.forEach(t => {
     const r = isDone(t);
@@ -146,6 +151,8 @@ function renderTasks(){
     </div>`;
   });
   b.innerHTML = html;
+  const dY = document.getElementById("dtY"); if(dY) dY.onclick = () => { workDay = yesterday(); render(); };
+  const dT = document.getElementById("dtT"); if(dT) dT.onclick = () => { workDay = today(); render(); };
   const ts = document.getElementById("tstart");
   if(ts) ts.onclick = async () => { await startTasks(); };
   b.querySelectorAll("[data-edit]").forEach(btn => btn.onclick = async () => {
@@ -270,22 +277,34 @@ function renderHM(){
   const b = document.getElementById("body");
   const th = "padding:8px;border:1px solid #94a3b8;background:#0f766e;color:#fff;font-size:13px;white-space:nowrap";
   const td = "padding:4px;border:1px solid #cbd5e1;text-align:center;background:#fff";
-  let html = `<div class="card"><b>H&M শিপমেন্ট ট্র্যাকিং</b><div class="small">ডানে-বাঁয়ে সরিয়ে দেখুন। টিক শুধু ফিনিশিং ইনচার্জ দেবেন। অর্ডার ও স্টাইল শুধু মালিক লিখবেন।</div></div>`;
+  let html = `<div class="card"><b>H&M শিপমেন্ট ট্র্যাকিং</b><div class="small">ডানে-বাঁয়ে সরিয়ে দেখুন। টিক দেবেন ফিনিশিং ইনচার্জ ও ফিনিশিং ম্যানেজার। অর্ডার, স্টাইল ও কোয়ান্টিটি শুধু মালিক লিখবেন।</div><button id="hmprint" class="grey">⬇ ডাউনলোড / প্রিন্ট</button></div>`;
   html += `<div style="overflow-x:auto;background:#fff;border-radius:10px"><table style="border-collapse:collapse;min-width:900px"><thead><tr>
-    <th style="${th}">সিরিয়াল</th><th style="${th}">অর্ডার নম্বর</th><th style="${th}">স্টাইল</th>
+    <th style="${th}">সিরিয়াল</th><th style="${th}">অর্ডার নম্বর</th><th style="${th}">স্টাইল</th><th style="${th}">অর্ডার কোয়ান্টিটি</th>
     ${HM_CHECKS.map(c => `<th style="${th}">${c[1]}</th>`).join("")}
-    <th style="${th}">রিমার্কস</th></tr></thead><tbody>`;
+    <th style="${th}">মালিকের রিমার্কস</th><th style="${th}">ফিনিশিং ম্যানেজারের রিমার্কস</th><th style="${th}">ফিনিশিং ইনচার্জের রিমার্কস</th></tr></thead><tbody>`;
   for(let i=1;i<=40;i++){
     const r = ship["s"+i] || {};
-    const canRemark = isOwner() || me.role === "ফিনিশিং ইনচার্জ";
-    const canTick = me.role === "ফিনিশিং ইনচার্জ";
-    const fld = (f, w) => (f==="remarks" ? canRemark : isOwner()) ? `<input data-f="${f}" data-i="${i}" value="${esc(r[f]||"")}" style="width:${w}px;margin:0;padding:6px;font-size:14px">` : esc(r[f]||"");
-    html += `<tr><td style="${td}"><b>${i}</b></td><td style="${td}">${fld("order",110)}</td><td style="${td}">${fld("style",110)}</td>
+    const rem = (f, who, can) => can ? `<input data-f="${f}" data-i="${i}" value="${esc(r[f]||"")}" placeholder="${who}" style="width:160px;margin:0;padding:6px;font-size:14px">` : (r[f] ? `<div style="font-size:13px;text-align:left"><b>${who}:</b> ${esc(r[f])}</div>` : "");
+    const canTick = FIN_ROLES.includes(me.role);
+    const fld = (f, w) => (isOwner()) ? `<input data-f="${f}" data-i="${i}" value="${esc(r[f]||"")}" style="width:${w}px;margin:0;padding:6px;font-size:14px">` : esc(r[f]||"");
+    html += `<tr><td style="${td}"><b>${i}</b></td><td style="${td}">${fld("order",110)}</td><td style="${td}">${fld("style",110)}</td><td style="${td}">${fld("qty",100)}</td>
       ${HM_CHECKS.map(c => `<td style="${td}"><input type="checkbox" style="width:26px;height:26px;margin:0" data-c="${c[0]}" data-i="${i}" ${r[c[0]]?'checked':''} ${canTick?'':'disabled'}></td>`).join("")}
-      <td style="${td}">${fld("remarks",160)}</td></tr>`;
+      <td style="${td}">${rem("rOwner","মালিক",isOwner())}</td><td style="${td}">${rem("rMgr","ফিনিশিং ম্যানেজার",me.role==="ফিনিশিং ম্যানেজার")}</td><td style="${td}">${rem("rInc","ফিনিশিং ইনচার্জ",me.role==="ফিনিশিং ইনচার্জ")}</td></tr>`;
   }
   html += `</tbody></table></div>`;
   b.innerHTML = html;
+  const hp = document.getElementById("hmprint");
+  if(hp) hp.onclick = () => {
+    const rows = [];
+    for(let i=1;i<=40;i++){ const r = ship["s"+i] || {}; if(!(r.order||r.style||r.qty||r.ready||r.qc||r.done||r.short||r.label||r.rOwner||r.rMgr||r.rInc)) continue;
+      const k = (v) => v ? "✔" : "";
+      rows.push("<tr><td>"+i+"</td><td>"+esc(r.order)+"</td><td>"+esc(r.style)+"</td><td>"+esc(r.qty)+"</td><td>"+k(r.ready)+"</td><td>"+k(r.qc)+"</td><td>"+k(r.done)+"</td><td>"+k(r.short)+"</td><td>"+k(r.label)+"</td><td>"+(r.rOwner?"মালিক: "+esc(r.rOwner)+"<br>":"")+(r.rMgr?"ফিনিশিং ম্যানেজার: "+esc(r.rMgr)+"<br>":"")+(r.rInc?"ফিনিশিং ইনচার্জ: "+esc(r.rInc):"")+"</td></tr>");
+    }
+    const w = window.open("","_blank");
+    if(!w){ alert("পপআপ আটকে গেছে, ব্রাউজারে অনুমতি দিন"); return; }
+    w.document.write("<html><head><meta charset='UTF-8'><title>H&M শিপমেন্ট "+today()+"</title><style>body{font-family:sans-serif}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #333;padding:4px;text-align:center}th{background:#ddd}</style></head><body><h3>UNIT-4 — H&M শিপমেন্ট ট্র্যাকিং — "+today()+"</h3><table><tr><th>সিরিয়াল</th><th>অর্ডার</th><th>স্টাইল</th><th>কোয়ান্টিটি</th><th>ইন্সপেকশনের জন্য রেডি</th><th>কিউএর কাছে</th><th>ইন্সপেকশন ডান</th><th>ইনপুট শর্ট</th><th>লেবেল</th><th>রিমার্কস</th></tr>"+rows.join("")+"</table><script>setTimeout(function(){window.print()},400)<\/script></body></html>");
+    w.document.close();
+  };
   b.querySelectorAll("[data-c]").forEach(el => el.onchange = async () => {
     const i = el.dataset.i; const r = ship["s"+i] || {};
     await setDoc(doc(db,"hm","s"+i), {...r, [el.dataset.c]: el.checked});
