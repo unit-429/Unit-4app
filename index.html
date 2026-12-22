@@ -268,16 +268,21 @@ function renderSettings(){
 
 function renderHM(){
   const b = document.getElementById("body");
-  let html = `<div class="card"><b>H&M শিপমেন্ট ট্র্যাকিং</b><div class="small">ফিনিশিং ইনচার্জ টিক দেবেন, মালিক অর্ডার ও স্টাইল লিখবেন</div></div>`;
+  const th = "padding:8px;border:1px solid #94a3b8;background:#0f766e;color:#fff;font-size:13px;white-space:nowrap";
+  const td = "padding:4px;border:1px solid #cbd5e1;text-align:center;background:#fff";
+  let html = `<div class="card"><b>H&M শিপমেন্ট ট্র্যাকিং</b><div class="small">ডানে-বাঁয়ে সরিয়ে দেখুন। ফিনিশিং ইনচার্জ টিক দেবেন, মালিক অর্ডার ও স্টাইল লিখবেন।</div></div>`;
+  html += `<div style="overflow-x:auto;background:#fff;border-radius:10px"><table style="border-collapse:collapse;min-width:900px"><thead><tr>
+    <th style="${th}">সিরিয়াল</th><th style="${th}">অর্ডার নম্বর</th><th style="${th}">স্টাইল</th>
+    ${HM_CHECKS.map(c => `<th style="${th}">${c[1]}</th>`).join("")}
+    <th style="${th}">রিমার্কস</th></tr></thead><tbody>`;
   for(let i=1;i<=40;i++){
     const r = ship["s"+i] || {};
-    html += `<div class="card"><b>সিরিয়াল ${i}</b>
-      ${isOwner()?`<input data-f="order" data-i="${i}" value="${esc(r.order||"")}" placeholder="অর্ডার নম্বর">
-      <input data-f="style" data-i="${i}" value="${esc(r.style||"")}" placeholder="স্টাইল">`:`<div>অর্ডার: ${esc(r.order||"-")} | স্টাইল: ${esc(r.style||"-")}</div>`}
-      ${HM_CHECKS.map(c => `<label style="display:flex;align-items:center;gap:10px;margin-top:10px;font-size:17px"><input type="checkbox" style="width:28px;height:28px;margin:0" data-c="${c[0]}" data-i="${i}" ${r[c[0]]?'checked':''}> ${c[1]}</label>`).join("")}
-      ${isOwner()?`<input data-f="remarks" data-i="${i}" value="${esc(r.remarks||"")}" placeholder="রিমার্কস">`:`<div class="small">রিমার্কস: ${esc(r.remarks||"-")}</div>`}
-    </div>`;
+    const fld = (f, w) => isOwner() ? `<input data-f="${f}" data-i="${i}" value="${esc(r[f]||"")}" style="width:${w}px;margin:0;padding:6px;font-size:14px">` : esc(r[f]||"");
+    html += `<tr><td style="${td}"><b>${i}</b></td><td style="${td}">${fld("order",110)}</td><td style="${td}">${fld("style",110)}</td>
+      ${HM_CHECKS.map(c => `<td style="${td}"><input type="checkbox" style="width:26px;height:26px;margin:0" data-c="${c[0]}" data-i="${i}" ${r[c[0]]?'checked':''}></td>`).join("")}
+      <td style="${td}">${fld("remarks",160)}</td></tr>`;
   }
+  html += `</tbody></table></div>`;
   b.innerHTML = html;
   b.querySelectorAll("[data-c]").forEach(el => el.onchange = async () => {
     const i = el.dataset.i; const r = ship["s"+i] || {};
