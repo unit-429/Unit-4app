@@ -41,7 +41,7 @@ const firebaseConfig = {
 const fb = initializeApp(firebaseConfig);
 const db = getFirestore(fb);
 
-const BASE_ROLES = ["APM","ইনচার্জ","সুপারভাইজার","ইনপুটম্যান","ইনপুট সুপারভাইজার"];
+const BASE_ROLES = ["APM","ইনচার্জ","সুপারভাইজার","ইনপুটম্যান","ইনপুট সুপারভাইজার","রিপোর্টার"];
 let extraRoles = [];
 function allRoles(){ return [...BASE_ROLES, ...extraRoles.filter(r => !BASE_ROLES.includes(r))]; }
 function roleList(){ return ["মালিক", ...allRoles()]; }
@@ -127,15 +127,26 @@ function render(){
 function isOwner(){ return me && (me.role==="মালিক" || me.admin); }
 function canSeeAll(){ return isOwner(); }
 
+let loginQ = "";
 function renderLogin(){
-  const opts = people.map(p => `<option value="${p.id}">${esc(p.name)} (${esc(p.role)})</option>`).join("");
+  const opts = people.filter(p => !loginQ || (p.name||"").toLowerCase().includes(loginQ.toLowerCase()) || (p.role||"").toLowerCase().includes(loginQ.toLowerCase())).map(p => `<option value="${p.id}">${esc(p.name)} (${esc(p.role)})</option>`).join("");
   app.innerHTML = `
     <div class="card"><b>ঢুকুন</b>
+      <input id="lq" placeholder="🔍 নামের প্রথম কয়েকটা অক্ষর লিখুন" value="${esc(loginQ)}">
       <select id="who"><option value="">আপনার নাম বেছে নিন</option>${opts}</select>
       <input id="pin" type="password" inputmode="numeric" placeholder="পিন">
       <button id="go">ঢুকুন</button>
       <p class="small" id="msg"></p>
     </div>`;
+  const lqi = document.getElementById("lq");
+  if(lqi) lqi.oninput = (e) => {
+    loginQ = e.target.value.trim();
+    const keep = loginQ;
+    const sel = document.getElementById("who");
+    const list = people.filter(p => !keep || (p.name||"").toLowerCase().includes(keep.toLowerCase()) || (p.role||"").toLowerCase().includes(keep.toLowerCase()));
+    sel.innerHTML = '<option value="">আপনার নাম বেছে নিন (' + list.length + ')</option>' + list.map(p => '<option value="' + p.id + '">' + esc(p.name) + ' (' + esc(p.role) + ')</option>').join("");
+    if(list.length === 1) sel.value = list[0].id;
+  };
   document.getElementById("go").onclick = () => {
     const p = people.find(x => x.id === document.getElementById("who").value);
     const pin = document.getElementById("pin").value;
