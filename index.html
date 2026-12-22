@@ -270,16 +270,18 @@ function renderHM(){
   const b = document.getElementById("body");
   const th = "padding:8px;border:1px solid #94a3b8;background:#0f766e;color:#fff;font-size:13px;white-space:nowrap";
   const td = "padding:4px;border:1px solid #cbd5e1;text-align:center;background:#fff";
-  let html = `<div class="card"><b>H&M শিপমেন্ট ট্র্যাকিং</b><div class="small">ডানে-বাঁয়ে সরিয়ে দেখুন। ফিনিশিং ইনচার্জ টিক দেবেন, মালিক অর্ডার ও স্টাইল লিখবেন।</div></div>`;
+  let html = `<div class="card"><b>H&M শিপমেন্ট ট্র্যাকিং</b><div class="small">ডানে-বাঁয়ে সরিয়ে দেখুন। টিক শুধু ফিনিশিং ইনচার্জ দেবেন। অর্ডার ও স্টাইল শুধু মালিক লিখবেন।</div></div>`;
   html += `<div style="overflow-x:auto;background:#fff;border-radius:10px"><table style="border-collapse:collapse;min-width:900px"><thead><tr>
     <th style="${th}">সিরিয়াল</th><th style="${th}">অর্ডার নম্বর</th><th style="${th}">স্টাইল</th>
     ${HM_CHECKS.map(c => `<th style="${th}">${c[1]}</th>`).join("")}
     <th style="${th}">রিমার্কস</th></tr></thead><tbody>`;
   for(let i=1;i<=40;i++){
     const r = ship["s"+i] || {};
-    const fld = (f, w) => isOwner() ? `<input data-f="${f}" data-i="${i}" value="${esc(r[f]||"")}" style="width:${w}px;margin:0;padding:6px;font-size:14px">` : esc(r[f]||"");
+    const canRemark = isOwner() || me.role === "ফিনিশিং ইনচার্জ";
+    const canTick = me.role === "ফিনিশিং ইনচার্জ";
+    const fld = (f, w) => (f==="remarks" ? canRemark : isOwner()) ? `<input data-f="${f}" data-i="${i}" value="${esc(r[f]||"")}" style="width:${w}px;margin:0;padding:6px;font-size:14px">` : esc(r[f]||"");
     html += `<tr><td style="${td}"><b>${i}</b></td><td style="${td}">${fld("order",110)}</td><td style="${td}">${fld("style",110)}</td>
-      ${HM_CHECKS.map(c => `<td style="${td}"><input type="checkbox" style="width:26px;height:26px;margin:0" data-c="${c[0]}" data-i="${i}" ${r[c[0]]?'checked':''}></td>`).join("")}
+      ${HM_CHECKS.map(c => `<td style="${td}"><input type="checkbox" style="width:26px;height:26px;margin:0" data-c="${c[0]}" data-i="${i}" ${r[c[0]]?'checked':''} ${canTick?'':'disabled'}></td>`).join("")}
       <td style="${td}">${fld("remarks",160)}</td></tr>`;
   }
   html += `</tbody></table></div>`;
@@ -332,9 +334,21 @@ function renderRecords(){
     <div>${viewDate} তারিখে: ${dayLog.length}টা সমস্যা</div>
     <input type="month" id="vm" value="${viewMonth}">
     <div>${viewMonth} মাসে মোট: ${monthLog.length}টা সমস্যা</div></div>`;
+  const hm = (ms) => { const m = Math.round(ms/60000); return Math.floor(m/60) + " ঘণ্টা " + (m%60) + " মিনিট"; };
+  const tm = (t) => t ? new Date(t).toLocaleTimeString("bn-BD",{hour:"2-digit",minute:"2-digit"}) : "-";
   dayLog.forEach(x => {
-    html += `<div class="card">লাইন ${esc(x.line)} — ${esc(x.kind)} ${x.text?"- "+esc(x.text):""}<div class="small">${esc(x.by)}</div></div>`;
+    const dur = (x.solvedAt && x.at) ? x.solvedAt - x.at : 0;
+    html += `<div class="card"><b>লাইন ${esc(x.line)}</b> — ${esc(x.kind)} ${x.text?"- "+esc(x.text):""}
+      <div>শুরু: ${tm(x.at)} | শেষ: ${tm(x.solvedAt)} | সময়: ${hm(dur)}</div>
+      <div class="small">${esc(x.by)}</div></div>`;
   });
+  const byKind = {};
+  let grand = 0;
+  dayLog.forEach(x => { const d = (x.solvedAt && x.at) ? x.solvedAt - x.at : 0; byKind[x.kind||"অন্যান্য"] = (byKind[x.kind||"অন্যান্য"]||0) + d; grand += d; });
+  html += `<div class="card" style="border:2px solid #0f766e"><b>${viewDate} তারিখের মোট</b>
+    ${Object.keys(byKind).map(k => `<div>${esc(k)}: ${hm(byKind[k])}</div>`).join("") || "<div class='small'>কোনো সমস্যা নেই</div>"}
+    <div style="margin-top:8px"><b>সব মিলিয়ে: ${hm(grand)}</b></div>
+    <div class="small">মোট সমস্যা: ${dayLog.length}টা</div></div>`;
   b.innerHTML = html;
   document.getElementById("vd").onchange = (e) => { viewDate = e.target.value || today(); render(); };
   document.getElementById("vm").onchange = (e) => { viewMonth = e.target.value || today().slice(0,7); render(); };
