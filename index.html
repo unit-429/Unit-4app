@@ -32,6 +32,8 @@ button.grey{background:#64748b}
 .tabs{display:flex;gap:6px}
 .tabs button{margin:0;font-size:16px;padding:12px 4px}
 .small{font-size:13px;color:#475569}
+input[type=checkbox]{accent-color:#dc2626}
+button[data-rup],button[data-rdn],button[data-rdel],button[data-hup],button[data-hdn],button[data-hdel]{padding:6px 9px !important;font-size:15px !important;min-width:34px}
 @media(min-width:900px){div[style*="overflow-x:auto"]{max-height:72vh;overflow:auto !important} thead th{position:sticky;top:0;z-index:5}}
 </style>
 </head>
@@ -156,8 +158,8 @@ function canSeeAll(){ return isOwner(); }
 
 let loginQ = "";
 function renderForgot(){
-  app.innerHTML = `<div class="card"><b>মালিকের পিন ফিরে পাওয়া</b>
-    <p class="small">শুধু মালিকের জন্য। আপনার গোপন উদ্ধার শব্দ লিখুন।</p>
+  app.innerHTML = `<div class="card"><b>🔑 Owner PIN</b>
+    <p class="small">শুধু Owner-এর জন্য। আপনার গোপন উদ্ধার শব্দ লিখুন।</p>
     <input id="fw" placeholder="গোপন উদ্ধার শব্দ">
     <input id="fp" type="password" inputmode="numeric" placeholder="নতুন পিন (কমপক্ষে ৪ সংখ্যা)">
     <button id="fgo">নতুন পিন বসান</button>
@@ -184,7 +186,7 @@ function renderLogin(){
       <select id="who"><option value="">আপনার নাম বেছে নিন</option>${opts}</select>
       <input id="pin" type="password" inputmode="numeric" placeholder="পিন">
       <button id="go">ঢুকুন</button>
-      <button id="forgot" class="grey">মালিকের পিন ভুলে গেছেন?</button>
+      <div style="text-align:right;margin-top:8px"><button id="forgot" class="grey" style="width:auto;margin:0;padding:6px 14px;font-size:14px">🔑 Owner</button></div>
       <p class="small" id="msg"></p>
     </div>`;
   const lqi = document.getElementById("lq");
@@ -446,13 +448,13 @@ function renderHM(){
   const hpt = document.getElementById("hptitle");
   if(hpt) hpt.onchange = async () => { await setDoc(doc(db,"hmpages",hmCur), {...hmPages[hmCur], title: hpt.value.trim()}); };
   const shiftHM = async (at) => {
-    for(let k=40;k>at;k--){ const src = ship["s"+(k-1)]; if(src){ await setDoc(doc(db,"hm","s"+k), src); } else { await deleteDoc(doc(db,"hm","s"+k)); } }
-    await deleteDoc(doc(db,"hm","s"+at));
+    for(let k=40;k>at;k--){ const src = ship[hmKey(k-1)]; if(src){ await setDoc(doc(db,"hm",hmKey(k)), src); } else { await deleteDoc(doc(db,"hm",hmKey(k))); } }
+    await deleteDoc(doc(db,"hm",hmKey(at)));
   };
   b.querySelectorAll("[data-hrow]").forEach(tr => { if(Number(tr.dataset.hrow)===hmSel) tr.classList.add("rsel"); const pick = (e) => { if(e.target.tagName==='BUTTON') return; const i = Number(tr.dataset.hrow); hmSel = (hmSel===i) ? null : i; b.querySelectorAll("[data-hrow]").forEach(x => x.classList.toggle("rsel", Number(x.dataset.hrow)===hmSel)); }; tr.addEventListener("click", pick); tr.addEventListener("focusin", (e) => { const i = Number(tr.dataset.hrow); if(hmSel!==i){ hmSel = i; b.querySelectorAll("[data-hrow]").forEach(x => x.classList.toggle("rsel", Number(x.dataset.hrow)===hmSel)); } }); });
   b.querySelectorAll("[data-hup]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); if(!confirm("এই সারির উপরে একটা খালি সারি যোগ হবে। নিচের সারিগুলো এক ঘর নামবে, ঠিক আছে?")) return; await shiftHM(Number(btn.dataset.hup)); });
   b.querySelectorAll("[data-hdn]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); if(!confirm("এই সারির নিচে একটা খালি সারি যোগ হবে। নিচের সারিগুলো এক ঘর নামবে, ঠিক আছে?")) return; await shiftHM(Number(btn.dataset.hdn)+1); });
-  b.querySelectorAll("[data-hdel]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); const at = Number(btn.dataset.hdel); if(!confirm("সারি " + at + " মুছে যাবে। নিচের সারিগুলো এক ঘর উপরে উঠবে, ঠিক আছে?")) return; for(let k=at;k<40;k++){ const src = ship["s"+(k+1)]; if(src){ await setDoc(doc(db,"hm","s"+k), src); } else { await deleteDoc(doc(db,"hm","s"+k)); } } await deleteDoc(doc(db,"hm","s40")); });
+  b.querySelectorAll("[data-hdel]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); const at = Number(btn.dataset.hdel); if(!confirm("সারি " + at + " মুছে যাবে। নিচের সারিগুলো এক ঘর উপরে উঠবে, ঠিক আছে?")) return; for(let k=at;k<40;k++){ const src = ship[hmKey(k+1)]; if(src){ await setDoc(doc(db,"hm",hmKey(k)), src); } else { await deleteDoc(doc(db,"hm",hmKey(k))); } } await deleteDoc(doc(db,"hm",hmKey(40))); });
   b.querySelectorAll("[data-all]").forEach(el => el.onchange = async () => {
     const v = el.value.trim(); if(!v) return;
     const i = el.dataset.all; const r = ship[hmKey(i)] || {};
@@ -508,7 +510,7 @@ function renderRS(){
   html += `<div style="overflow-x:auto;background:#fff;border-radius:10px"><table style="border-collapse:collapse;min-width:1700px"><thead><tr><th style="${th}">সিরিয়াল</th>${RS_COLS.map((c,ci)=>`<th style="${th}">${c[1]}<br><span style="font-weight:normal;font-size:11px">(${colName(ci)})</span></th>`).join("")}${canEdit?`<th style="${th}"></th>`:''}</tr></thead><tbody>`;
   shown.forEach((id, n) => {
     const r = rsData[id];
-    html += `<tr data-rrow="${id}" style="${rsSel===id?'background:'+ROWCOL:''}"><td style="${td}"><b>${n+1}</b>${canEdit?`<div style="display:flex;gap:2px;justify-content:center;margin-top:4px"><button data-rup="${id}" style="margin:0;padding:3px 6px;font-size:12px;width:auto">⬆+</button><button data-rdn="${id}" style="margin:0;padding:3px 6px;font-size:12px;width:auto">⬇+</button></div>`:''}</td>${RS_COLS.map(c => `<td style="${td}">${canEdit?`<input data-rf="${c[0]}" data-rid="${id}" value="${esc(String(r[c[0]]||"").startsWith("=") ? calc[id][c[0]] : (r[c[0]]||""))}" data-raw="${esc(r[c[0]]||"")}" style="width:105px;margin:0;padding:6px;font-size:14px">`:esc(r[c[0]]||"")}</td>`).join("")}${canEdit?`<td style="${td}"><button class="red" data-rdel="${id}" style="margin:0;padding:8px 12px;font-size:15px;width:auto">🗑 মুছুন</button></td>`:''}</tr>`;
+    html += `<tr data-rrow="${id}" style="${rsSel===id?'background:'+ROWCOL:''}"><td style="${td}"><b>${n+1}</b>${canEdit?`<div style="display:flex;gap:2px;justify-content:center;margin-top:4px"><button data-rup="${id}" style="margin:0;padding:3px 6px;font-size:12px;width:auto">⬆+</button><button data-rdn="${id}" style="margin:0;padding:3px 6px;font-size:12px;width:auto">⬇+</button><button class="red" data-rdel="${id}" style="margin:0;padding:3px 6px;font-size:12px;width:auto">🗑</button></div>`:''}</td>${RS_COLS.map(c => `<td style="${td}">${canEdit?`<input data-rf="${c[0]}" data-rid="${id}" value="${esc(String(r[c[0]]||"").startsWith("=") ? calc[id][c[0]] : (r[c[0]]||""))}" data-raw="${esc(r[c[0]]||"")}" style="width:105px;margin:0;padding:6px;font-size:14px">`:esc(r[c[0]]||"")}</td>`).join("")}${canEdit?`<td style="${td}"><button class="red" data-rdel="${id}" style="margin:0;padding:8px 12px;font-size:15px;width:auto">🗑 মুছুন</button></td>`:''}</tr>`;
   });
   html += `</tbody></table></div>`;
   if(!shown.length) html += `<div class="card small">কোনো সারি নেই</div>`;
