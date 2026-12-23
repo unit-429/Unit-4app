@@ -7,9 +7,19 @@
 <style>
 *{box-sizing:border-box;font-family:sans-serif}
 body{margin:0;background:#f1f5f9}
-.top{background:#0f766e;color:#fff;padding:14px;text-align:center}
-.top h1{margin:0;font-size:24px}
-.top p{margin:4px 0 0;font-size:13px}
+.top{background:linear-gradient(135deg,#052e2b 0%,#0f766e 45%,#1d4ed8 100%);color:#fff;padding:22px 14px 18px;text-align:center;border-bottom:4px solid #fbbf24;box-shadow:0 6px 18px #0004;position:relative;overflow:hidden}
+.logo{width:84px;height:84px;margin:0 auto 8px;border-radius:50%;background:conic-gradient(from 200deg,#fbbf24,#fff7d6,#d97706,#fbbf24);padding:4px;box-shadow:0 6px 16px #0006,0 0 0 4px #ffffff22;position:relative;z-index:1}
+.logoin{width:100%;height:100%;border-radius:50%;background:radial-gradient(circle at 30% 25%,#1d4ed8,#052e2b);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.lg1{font-size:13px;letter-spacing:3px;color:#fde68a;font-weight:700}
+.lg2{font-size:40px;font-weight:900;color:#fff;text-shadow:0 2px 6px #000a}
+.tag{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:6px;position:relative;z-index:1}
+.tl{height:2px;width:34px;background:linear-gradient(90deg,transparent,#fbbf24)}
+.tl:last-child{background:linear-gradient(270deg,transparent,#fbbf24)}
+.tt{font-size:14px;font-weight:800;letter-spacing:3px;color:#fff7d6;text-shadow:0 2px 4px #0008}
+.top:before{content:"";position:absolute;top:-60px;right:-40px;width:180px;height:180px;border-radius:50%;background:#fbbf2422}
+.top:after{content:"";position:absolute;bottom:-70px;left:-50px;width:200px;height:200px;border-radius:50%;background:#ffffff14}
+.top h1{margin:0;font-size:38px;letter-spacing:6px;font-weight:900;background:linear-gradient(180deg,#fff7d6,#fbbf24 55%,#d97706);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 3px 4px #0006);position:relative;z-index:1}
+.top p{margin:6px 0 0;font-size:14px;letter-spacing:2px;color:#e0f2fe;position:relative;z-index:1}
 .box{padding:14px;max-width:520px;margin:auto}
 .card{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 4px #0002}
 button,select,input,textarea{width:100%;font-size:18px;padding:14px;margin-top:8px;border-radius:10px;border:1px solid #94a3b8}
@@ -24,7 +34,7 @@ button.grey{background:#64748b}
 </style>
 </head>
 <body>
-<div class="top"><h1>UNIT-4</h1><p>One Team One Dream</p><p style="margin-top:8px;font-size:14px;font-weight:bold">Quality first, production follows. Do it right the first time.</p></div>
+<div class="top"><div class="logo"><div class="logoin"><span class="lg1">UNIT</span><span class="lg2">4</span></div></div><h1>UNIT-4</h1><div class="tag"><span class="tl"></span><span class="tt">ONE TEAM &nbsp;•&nbsp; ONE DREAM</span><span class="tl"></span></div><p style="margin-top:10px;font-size:14px;font-weight:bold;font-style:italic;color:#fde68a;letter-spacing:.5px;border-top:1px solid #ffffff44;padding-top:8px;display:inline-block">Quality first, production follows. Do it right the first time.</p></div>
 <div class="box" id="app"></div>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
