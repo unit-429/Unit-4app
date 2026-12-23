@@ -131,6 +131,7 @@ function hmKey(i){ return hmCur==="p1" ? "s"+i : hmCur+"_s"+i; }
 function hmActive(){ return Object.keys(hmPages).filter(k => !hmPages[k].archived).sort((a,b)=>(hmPages[a].at||0)-(hmPages[b].at||0)); }
 let rsSel = null;
 let menuOpen = false;
+let setSec = "pin";
 document.addEventListener("click", (e) => { if(!menuOpen) return; const m = document.getElementById("dmenu"); if(m && !m.contains(e.target)){ menuOpen = false; m.classList.add("hide"); } });
 
 function render(){
@@ -141,7 +142,9 @@ function render(){
     <div id="dmenu" class="${menuOpen?'':'hide'}">
       <button class="red" id="out">🚪 বের হন</button>
       <button id="t0" class="${tab==='home'?'':'grey'}">🏠 হোম</button>
-      <button id="menu" class="${tab==='set'?'':'grey'}">⚙ সেটিংস</button>
+      <button id="t7" class="${tab==='jb'?'':'grey'}">📋 H&M অল স্টাইল</button>
+      <button id="menu" class="${tab==='set'&&setSec==='pin'?'':'grey'}">🔑 আমার পিন বদলান</button>
+      ${isOwner()?`<button id="m2" class="${tab==='set'&&setSec==='staff'?'':'grey'}">👤 নতুন কর্মী যোগ</button><button id="m3" class="${tab==='set'&&setSec==='role'?'':'grey'}">🏷 নতুন পদ বানান</button><button id="m4" class="${tab==='set'&&setSec==='rec'?'':'grey'}">🛡 উদ্ধার শব্দ</button><button id="t8" class="${tab==='addtask'?'':'grey'}">➕ নতুন টাস্ক দিন</button>`:''}
       <button id="t1" class="${tab==='tasks'?'':'grey'}">টাস্ক</button>
       <button id="t2" class="${tab==='prob'?'':'grey'}">সমস্যা${unseen>0?` <span style="background:#dc2626;color:#fff;border-radius:10px;padding:1px 7px">${unseen}</span>`:''}</button>
       <button id="t5" class="${tab==='hm'?'':'grey'}">H&M</button>
@@ -152,10 +155,15 @@ function render(){
     <div id="body"></div>`;
   document.getElementById("out").onclick = () => { localStorage.removeItem("u4me"); me=null; menuOpen=false; render(); };
   document.getElementById("t0").onclick = () => { tab='home'; render(); };
+  document.getElementById("t7").onclick = () => { tab='jb'; render(); };
   const dots = document.getElementById("dots"), dmn = document.getElementById("dmenu");
   dots.onclick = (e) => { e.stopPropagation(); menuOpen = !menuOpen; dmn.classList.toggle("hide", !menuOpen); };
   dmn.addEventListener("click", () => { menuOpen = false; }, true);
-  document.getElementById("menu").onclick = () => { tab='set'; render(); };
+  document.getElementById("menu").onclick = () => { tab='set'; setSec='pin'; render(); };
+  const m2 = document.getElementById("m2"); if(m2) m2.onclick = () => { tab='set'; setSec='staff'; render(); };
+  const m3 = document.getElementById("m3"); if(m3) m3.onclick = () => { tab='set'; setSec='role'; render(); };
+  const m4 = document.getElementById("m4"); if(m4) m4.onclick = () => { tab='set'; setSec='rec'; render(); };
+  const t8 = document.getElementById("t8"); if(t8) t8.onclick = () => { tab='addtask'; render(); };
   document.getElementById("t1").onclick = () => { tab='tasks'; render(); };
   document.getElementById("t2").onclick = () => { tab='prob'; unseen = 0; render(); };
   if(tab==='prob') unseen = 0;
@@ -164,7 +172,39 @@ function render(){
   document.getElementById("t6").onclick = () => { tab='rs'; render(); };
   const t3 = document.getElementById("t3"); if(t3) t3.onclick = () => { tab='rec'; render(); };
   const t4 = document.getElementById("t4"); if(t4) t4.onclick = () => { tab='ppl'; render(); };
-  if(tab==='home') renderHome(); else if(tab==='tasks') renderTasks(); else if(tab==='prob') renderProblems(); else if(tab==='ppl') renderPeople(); else if(tab==='set') renderSettings(); else if(tab==='hm') renderHM(); else if(tab==='rs') renderRS(); else renderRecords();
+  if(tab==='jb') renderJB(); else if(tab==='home') renderHome(); else if(tab==='tasks' || tab==='addtask') renderTasks(); else if(tab==='prob') renderProblems(); else if(tab==='ppl') renderPeople(); else if(tab==='set') renderSettings(); else if(tab==='hm') renderHM(); else if(tab==='rs') renderRS(); else renderRecords();
+}
+let jbData = {};
+let jbTitle = "";
+let jbSel = null;
+function jbQuiet(){ const a = document.activeElement; return !(a && a.tagName==='INPUT' && a.closest('#body')); }
+onSnapshot(collection(db,"jb"), s => { jbData = {}; s.docs.forEach(d => { jbData[d.id] = d.data(); }); if(me && tab==='jb' && jbQuiet()) render(); });
+onSnapshot(doc(db,"settings","jb"), s => { jbTitle = s.exists() ? (s.data().title||"") : ""; if(me && tab==='jb' && jbQuiet()) render(); });
+const JB_COLS = [["job","জব নম্বর",100,"m"],["style","স্টাইল",120,"m"],["color","কালার",100,"m"],["qty","অর্ডার কোয়ান্টিটি",110,"m"],["inp","ইনপুট",90,"m"],["out","আউটপুট",90,"m"],["pack","প্যাক",90,"p"]];
+function jbCanMain(){ return isOwner() || me.role === "ইনপুট সুপারভাইজার" || me.role === "রিপোর্টার"; }
+function jbCanPack(){ return me.role === "ফিনিশিং ইনচার্জ" || me.role === "ফিনিশিং ম্যানেজার"; }
+function renderJB(){
+  const b = document.getElementById("body");
+  const ids = Object.keys(jbData).sort((x,y) => Number(x.slice(1)) - Number(y.slice(1)));
+  const th = "padding:8px;border:1px solid #94a3b8;background:#0f766e;color:#fff;font-size:13px;white-space:nowrap";
+  const td = "padding:4px;border:1px solid #cbd5e1;vertical-align:top";
+  let html = `<div class="card"><b>📋 H&M অল স্টাইল</b>` + (isOwner() ? `<input id="jbt" value="${esc(jbTitle)}" placeholder="✏ হেডলাইন লিখুন" style="font-weight:bold">` : (jbTitle ? `<div style="font-weight:bold;font-size:18px;margin-top:8px">${esc(jbTitle)}</div>` : "")) + (jbCanMain() ? `<div style="display:flex;gap:6px;margin-top:8px"><button class="grey" data-jq="1" style="margin:0">＋১</button><button class="grey" data-jq="5" style="margin:0">＋৫</button><button class="grey" data-jq="10" style="margin:0">＋১০</button></div>` : "") + `<div class="small" style="margin-top:6px">প্যাক ছাড়া সব ঘর লিখতে পারবেন Owner, ইনপুট সুপারভাইজার ও রিপোর্টার। প্যাক লিখবেন শুধু ফিনিশিং ইনচার্জ ও ফিনিশিং ম্যানেজার। রিমার্কসে সবাই লিখতে পারবেন।</div></div>`;
+  html += `<div style="overflow-x:auto;background:#fff;border-radius:10px"><table style="border-collapse:collapse;min-width:1000px"><thead><tr><th style="${th}">#</th>` + JB_COLS.map(c => `<th style="${th}">${c[1]}</th>`).join("") + `<th style="${th}">রিমার্কস</th></tr></thead><tbody>`;
+  ids.forEach((id, n) => {
+    const r = jbData[id] || {};
+    const cells = JB_COLS.map(c => { const can = c[3] === "p" ? jbCanPack() : jbCanMain(); return `<td style="${td}">` + (can ? `<input data-jf="${c[0]}" data-jid="${id}" value="${esc(r[c[0]]||"")}" style="width:${c[2]}px;margin:0;padding:8px;font-size:14px">` : `<div style="min-width:${c[2]}px;padding:6px;font-size:14px">${esc(r[c[0]]||"")}</div>`) + `</td>`; }).join("");
+    html += `<tr data-jrow="${id}" class="${jbSel===id?'rsel':''}"><td style="${td}"><b>${n+1}</b>${jbCanMain()?`<div><button class="red" data-jdel="${id}" style="margin:4px 0 0;padding:4px 8px;font-size:13px;width:auto">🗑</button></div>`:''}</td>${cells}<td style="${td};min-width:240px">${r.rem?`<div style="white-space:pre-wrap;font-size:13px;margin-bottom:4px">${esc(r.rem)}</div>`:''}<input data-jr="${id}" placeholder="রিমার্কস লিখুন" style="margin:0;padding:8px;font-size:14px;width:230px"></td></tr>`;
+  });
+  html += `</tbody></table></div>`;
+  if(!ids.length) html += `<div class="card small">এখনো কোনো সারি নেই।${jbCanMain()?' উপরের ＋ বোতাম চাপুন।':''}</div>`;
+  b.innerHTML = html;
+  b.querySelectorAll("[data-jq]").forEach(btn => btn.onclick = async () => { const q = Number(btn.dataset.jq); const last = ids.length ? Number(ids[ids.length-1].slice(1)) : 0; for(let k=1;k<=q;k++){ await setDoc(doc(db,"jb","j"+(last+k)), {}); } });
+  b.querySelectorAll("[data-jdel]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); if(!confirm("শুধু এই একটা সারি মুছে যাবে, ঠিক আছে?")) return; await deleteDoc(doc(db,"jb",btn.dataset.jdel)); });
+  b.querySelectorAll("[data-jrow]").forEach(tr => { const pick = (e) => { if(e.target.tagName==='BUTTON') return; jbSel = tr.dataset.jrow; b.querySelectorAll("[data-jrow]").forEach(x => x.classList.toggle("rsel", x.dataset.jrow===jbSel)); }; tr.addEventListener("click", pick); tr.addEventListener("focusin", pick); });
+  b.querySelectorAll("[data-jf]").forEach(el => el.onchange = async () => { const id = el.dataset.jid; await setDoc(doc(db,"jb",id), {...(jbData[id]||{}), [el.dataset.jf]: el.value.trim()}); });
+  b.querySelectorAll("[data-jr]").forEach(el => el.onchange = async () => { const v = el.value.trim(); if(!v) return; const id = el.dataset.jr; const old = (jbData[id]||{}).rem || ""; const line = v + " — " + me.name + " (" + rl(me.role) + "), " + today(); await setDoc(doc(db,"jb",id), {...(jbData[id]||{}), rem: old ? old + "\n" + line : line}); el.value = ""; });
+  const jbt = document.getElementById("jbt");
+  if(jbt) jbt.onchange = async () => { await setDoc(doc(db,"settings","jb"), {title: jbt.value.trim()}); };
 }
 function renderHome(){
   const b = document.getElementById("body");
@@ -253,7 +293,7 @@ function renderTasks(){
   const doneKey = (t) => t.id + "_" + me.id + "_" + day;
   const isDone = (t) => records.find(r => r.id === doneKey(t));
   let html = "";
-  if(canSeeAll()){
+  if(canSeeAll() && tab==='addtask'){
     html += `<div class="card"><b>নতুন টাস্ক দিন</b>
       <input id="tt" placeholder="টাস্কটা লিখুন">
       <select id="tto">${allRoles().map(r=>`<option value="${r}">${r}-এর জন্য</option>`).join("")}</select>
@@ -365,25 +405,25 @@ function renderProblems(){
 
 function renderSettings(){
   const b = document.getElementById("body");
-  let html = `<div class="card"><b>আমার পিন বদলান</b>
+  let html = setSec!=='pin' ? "" : `<div class="card"><b>আমার পিন বদলান</b>
     <input id="op" type="password" inputmode="numeric" placeholder="এখনকার পিন">
     <input id="npn" type="password" inputmode="numeric" placeholder="নতুন পিন (৪ সংখ্যা)">
     <button id="pc">পিন বদলান</button></div>`;
   if(isOwner()){
-    html += `<div class="card"><b>নতুন কর্মী যোগ করুন (শুধু Owner)</b>
+    html += (setSec==='staff' ? `<div class="card"><b>নতুন কর্মী যোগ করুন (শুধু Owner)</b>
       <input id="nn" placeholder="নাম">
       <select id="nr">${allRoles().map(r=>`<option>${r}</option>`).join("")}</select>
       <input id="np" inputmode="numeric" placeholder="তার পিন (৪ সংখ্যা)">
       <button id="add">যোগ করুন</button></div>
-      <div class="card"><b>নতুন পদ বানান (যেমন ফিনিশিং সুপারভাইজার)</b>
+      ` : "") + (setSec==='role' ? `<div class="card"><b>নতুন পদ বানান (যেমন ফিনিশিং সুপারভাইজার)</b>
       <input id="rn" placeholder="পদের নাম">
-      <button id="radd">পদ যোগ করুন</button></div>`;
+      <button id="radd">পদ যোগ করুন</button></div>` : "");
   }
-  if(isOwner()){ html += `<div class="card"><b>🔑 পিন ভুলে গেলে উদ্ধার শব্দ</b><p class="small">${recHash ? 'উদ্ধার শব্দ ঠিক করা আছে। বদলাতে চাইলে নতুন শব্দ লিখুন।' : 'এখনো ঠিক করা নেই। একটা গোপন শব্দ ঠিক করে রাখুন, কাউকে বলবেন না।'}</p><input id="rw" placeholder="গোপন উদ্ধার শব্দ"><button id="rws">উদ্ধার শব্দ রাখুন</button></div>`; }
+  if(isOwner() && setSec==='rec'){ html += `<div class="card"><b>🔑 পিন ভুলে গেলে উদ্ধার শব্দ</b><p class="small">${recHash ? 'উদ্ধার শব্দ ঠিক করা আছে। বদলাতে চাইলে নতুন শব্দ লিখুন।' : 'এখনো ঠিক করা নেই। একটা গোপন শব্দ ঠিক করে রাখুন, কাউকে বলবেন না।'}</p><input id="rw" placeholder="গোপন উদ্ধার শব্দ"><button id="rws">উদ্ধার শব্দ রাখুন</button></div>`; }
   b.innerHTML = html;
   const rws = document.getElementById("rws");
   if(rws) rws.onclick = async () => { const w = document.getElementById("rw").value.trim(); if(w.length < 4){ alert("শব্দ কমপক্ষে ৪ অক্ষরের দিন"); return; } await setDoc(doc(db,"settings","recovery"), {hash: await sha(w)}); alert("উদ্ধার শব্দ রাখা হয়েছে। মনে রাখবেন"); document.getElementById("rw").value = ""; };
-  document.getElementById("pc").onclick = async () => {
+  const pcb = document.getElementById("pc"); if(pcb) pcb.onclick = async () => {
     const p = people.find(x => x.id === me.id);
     const o = document.getElementById("op").value, n = document.getElementById("npn").value.trim();
     if(!p || p.pin !== o){ alert("এখনকার পিন ভুল"); return; }
@@ -481,7 +521,7 @@ function renderHM(){
     for(let k=40;k>at;k--){ const src = ship[hmKey(k-1)]; if(src){ await setDoc(doc(db,"hm",hmKey(k)), src); } else { await deleteDoc(doc(db,"hm",hmKey(k))); } }
     await deleteDoc(doc(db,"hm",hmKey(at)));
   };
-  b.querySelectorAll("[data-hrow]").forEach(tr => { if(Number(tr.dataset.hrow)===hmSel) tr.classList.add("rsel"); const pick = (e) => { if(e.target.tagName==='BUTTON') return; const i = Number(tr.dataset.hrow); hmSel = (hmSel===i) ? null : i; b.querySelectorAll("[data-hrow]").forEach(x => x.classList.toggle("rsel", Number(x.dataset.hrow)===hmSel)); }; tr.addEventListener("click", pick); tr.addEventListener("focusin", (e) => { const i = Number(tr.dataset.hrow); if(hmSel!==i){ hmSel = i; b.querySelectorAll("[data-hrow]").forEach(x => x.classList.toggle("rsel", Number(x.dataset.hrow)===hmSel)); } }); });
+  b.querySelectorAll("[data-hrow]").forEach(tr => { if(Number(tr.dataset.hrow)===hmSel) tr.classList.add("rsel"); const pick = (e) => { if(e.target.tagName==='BUTTON') return; const i = Number(tr.dataset.hrow); hmSel = i; b.querySelectorAll("[data-hrow]").forEach(x => x.classList.toggle("rsel", Number(x.dataset.hrow)===hmSel)); }; tr.addEventListener("click", pick); tr.addEventListener("focusin", (e) => { const i = Number(tr.dataset.hrow); if(hmSel!==i){ hmSel = i; b.querySelectorAll("[data-hrow]").forEach(x => x.classList.toggle("rsel", Number(x.dataset.hrow)===hmSel)); } }); });
   b.querySelectorAll("[data-hup]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); if(!confirm("এই সারির উপরে একটা খালি সারি যোগ হবে। নিচের সারিগুলো এক ঘর নামবে, ঠিক আছে?")) return; await shiftHM(Number(btn.dataset.hup)); });
   b.querySelectorAll("[data-hdn]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); if(!confirm("এই সারির নিচে একটা খালি সারি যোগ হবে। নিচের সারিগুলো এক ঘর নামবে, ঠিক আছে?")) return; await shiftHM(Number(btn.dataset.hdn)+1); });
   b.querySelectorAll("[data-hdel]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); const at = Number(btn.dataset.hdel); if(!confirm("সারি " + at + " মুছে যাবে। নিচের সারিগুলো এক ঘর উপরে উঠবে, ঠিক আছে?")) return; for(let k=at;k<40;k++){ const src = ship[hmKey(k+1)]; if(src){ await setDoc(doc(db,"hm",hmKey(k)), src); } else { await deleteDoc(doc(db,"hm",hmKey(k))); } } await deleteDoc(doc(db,"hm",hmKey(40))); });
@@ -591,7 +631,7 @@ function renderRS(){
   };
   b.querySelectorAll("[data-rup]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); if(!confirm("এই সারির উপরে একটা খালি সারি যোগ হবে, ঠিক আছে?")) return; await insertRs(btn.dataset.rup, false); });
   b.querySelectorAll("[data-rdn]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); if(!confirm("এই সারির নিচে একটা খালি সারি যোগ হবে, ঠিক আছে?")) return; await insertRs(btn.dataset.rdn, true); });
-  b.querySelectorAll("[data-rrow]").forEach(tr => { if(tr.dataset.rrow===rsSel) tr.classList.add("rsel"); const pick = (e) => { if(e.target.tagName==='BUTTON') return; const id = tr.dataset.rrow; rsSel = (rsSel===id) ? null : id; b.querySelectorAll("[data-rrow]").forEach(x => x.classList.toggle("rsel", x.dataset.rrow===rsSel)); }; tr.addEventListener("click", pick); tr.addEventListener("focusin", (e) => { const id = tr.dataset.rrow; if(rsSel!==id){ rsSel = id; b.querySelectorAll("[data-rrow]").forEach(x => x.classList.toggle("rsel", x.dataset.rrow===rsSel)); } }); });
+  b.querySelectorAll("[data-rrow]").forEach(tr => { if(tr.dataset.rrow===rsSel) tr.classList.add("rsel"); const pick = (e) => { if(e.target.tagName==='BUTTON') return; const id = tr.dataset.rrow; rsSel = id; b.querySelectorAll("[data-rrow]").forEach(x => x.classList.toggle("rsel", x.dataset.rrow===rsSel)); }; tr.addEventListener("click", pick); tr.addEventListener("focusin", (e) => { const id = tr.dataset.rrow; if(rsSel!==id){ rsSel = id; b.querySelectorAll("[data-rrow]").forEach(x => x.classList.toggle("rsel", x.dataset.rrow===rsSel)); } }); });
   b.querySelectorAll("[data-rdel]").forEach(btn => btn.onclick = async () => {
     if(confirm("শুধু এই একটা সারি মুছে যাবে, ঠিক আছে?")) await deleteDoc(doc(db,"rs",btn.dataset.rdel));
   });
