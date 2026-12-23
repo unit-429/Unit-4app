@@ -492,7 +492,7 @@ function renderRS(){
     for(const id of del){ await deleteDoc(doc(db,"rs",id)); }
     document.getElementById("rsn").value = "";
   };
-  b.querySelectorAll("[data-rf]").forEach(el => { el.onfocus = () => { el.value = el.dataset.raw; }; });
+  b.querySelectorAll("[data-rf]").forEach(el => { el.onfocus = () => { el.value = el.dataset.raw; }; el.onkeydown = (ev) => { if(ev.key === 'Enter'){ ev.preventDefault(); el.blur(); } }; });
   b.querySelectorAll("[data-rf]").forEach(el => el.onchange = async () => {
     const id = el.dataset.rid; const r = rsData[id] || {};
     await setDoc(doc(db,"rs",id), {...r, [el.dataset.rf]: el.value.trim()});
