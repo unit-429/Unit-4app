@@ -21,6 +21,7 @@ body{margin:0;background:#f1f5f9}
 .top h1{margin:0;font-size:38px;letter-spacing:6px;font-weight:900;background:linear-gradient(180deg,#fff7d6,#fbbf24 55%,#d97706);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 3px 4px #0006);position:relative;z-index:1}
 .top p{margin:6px 0 0;font-size:14px;letter-spacing:2px;color:#e0f2fe;position:relative;z-index:1}
 .box{padding:14px;max-width:520px;margin:auto}
+@media(min-width:900px){.box{max-width:1400px} .card button,.card select,.card input{max-width:520px;display:block} .tabs{max-width:900px} .tabs button{font-size:17px}}
 .card{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 4px #0002}
 button,select,input,textarea{width:100%;font-size:18px;padding:14px;margin-top:8px;border-radius:10px;border:1px solid #94a3b8}
 button{background:#0f766e;color:#fff;border:0;font-weight:bold}
@@ -57,7 +58,10 @@ function allRoles(){ return [...BASE_ROLES, ...extraRoles.filter(r => !BASE_ROLE
 function roleList(){ return ["মালিক", ...allRoles()]; }
 const START_TASKS = {"APM":["ফ্লোর চেক","লাইন ব্যালেন্সিং","সুপারভাইজার ও ইনচার্জদের টার্গেট সেট","প্ল্যান চেক","হাউসকিপিং চেক","রিজেকশন রিভিউ"]};
 const LINES = [29,30,31,32,33,34,35,36];
-const ADMIN_PIN = "0000";
+const RECOVERY_READY = true;
+let recHash = null;
+onSnapshot(doc(db,"settings","recovery"), s => { recHash = s.exists() ? s.data().hash : null; });
+async function sha(s){ const b = new TextEncoder().encode("u4:" + String(s).trim().toLowerCase()); const h = await crypto.subtle.digest("SHA-256", b); return Array.from(new Uint8Array(h)).map(x => x.toString(16).padStart(2,"0")).join(""); }
 const app = document.getElementById("app");
 let me = JSON.parse(localStorage.getItem("u4me") || "null");
 let people = [];
@@ -108,7 +112,9 @@ const HM_CHECKS = [["ready","ইন্সপেকশনের জন্য র�
 let viewDate = today();
 let viewMonth = today().slice(0,7);
 let staffQ = "";
-const ROWCOL = "#fde68a";
+const ROWCOL = "#fcd34d";
+const ROWCOLS = ["#fcd34d","#fca5a5","#93c5fd","#86efac"];
+const st = document.createElement("style"); st.textContent = "tr.rsel td{background:#fcd34d !important} tr.rsel td input{background:transparent !important} tr.rsel{outline:3px solid #b45309}"; document.head.appendChild(st);
 let hmSel = null;
 let hmPages = {};
 let hmCur = "p1";
@@ -148,6 +154,27 @@ function isOwner(){ return me && (me.role==="মালিক" || me.admin); }
 function canSeeAll(){ return isOwner(); }
 
 let loginQ = "";
+function renderForgot(){
+  app.innerHTML = `<div class="card"><b>মালিকের পিন ফিরে পাওয়া</b>
+    <p class="small">শুধু মালিকের জন্য। আপনার গোপন উদ্ধার শব্দ লিখুন।</p>
+    <input id="fw" placeholder="গোপন উদ্ধার শব্দ">
+    <input id="fp" type="password" inputmode="numeric" placeholder="নতুন পিন (কমপক্ষে ৪ সংখ্যা)">
+    <button id="fgo">নতুন পিন বসান</button>
+    <button id="fback" class="grey">ফিরে যান</button>
+    <p class="small" id="fmsg"></p></div>`;
+  document.getElementById("fback").onclick = () => render();
+  document.getElementById("fgo").onclick = async () => {
+    const w = document.getElementById("fw").value, np = document.getElementById("fp").value.trim();
+    const m = document.getElementById("fmsg");
+    if(!recHash){ m.textContent = "উদ্ধার শব্দ এখনো ঠিক করা নেই। আগে মালিক ঢুকে সেটিংসে ঠিক করে রাখুন"; return; }
+    if(np.length < 4){ m.textContent = "নতুন পিন কমপক্ষে ৪ সংখ্যার দিন"; return; }
+    if(await sha(w) !== recHash){ m.textContent = "উদ্ধার শব্দ মেলেনি"; return; }
+    const owner = people.find(x => x.role === "মালিক");
+    if(!owner){ m.textContent = "মালিকের অ্যাকাউন্ট পাওয়া যায়নি"; return; }
+    await setDoc(doc(db,"people",owner.id), {...owner, pin:np});
+    m.textContent = "✅ পিন বদলেছে। এবার নতুন পিন দিয়ে ঢুকুন";
+  };
+}
 function renderLogin(){
   const opts = people.filter(p => !loginQ || (p.name||"").toLowerCase().includes(loginQ.toLowerCase()) || (p.role||"").toLowerCase().includes(loginQ.toLowerCase())).map(p => `<option value="${p.id}">${esc(p.name)} (${esc(p.role)})</option>`).join("");
   app.innerHTML = `
@@ -156,6 +183,7 @@ function renderLogin(){
       <select id="who"><option value="">আপনার নাম বেছে নিন</option>${opts}</select>
       <input id="pin" type="password" inputmode="numeric" placeholder="পিন">
       <button id="go">ঢুকুন</button>
+      <button id="forgot" class="grey">মালিকের পিন ভুলে গেছেন?</button>
       <p class="small" id="msg"></p>
     </div>`;
   const lqi = document.getElementById("lq");
@@ -167,6 +195,7 @@ function renderLogin(){
     sel.innerHTML = '<option value="">আপনার নাম বেছে নিন (' + list.length + ')</option>' + list.map(p => '<option value="' + p.id + '">' + esc(p.name) + ' (' + esc(p.role) + ')</option>').join("");
     if(list.length === 1) sel.value = list[0].id;
   };
+  document.getElementById("forgot").onclick = () => renderForgot();
   document.getElementById("go").onclick = () => {
     const p = people.find(x => x.id === document.getElementById("who").value);
     const pin = document.getElementById("pin").value;
@@ -317,7 +346,10 @@ function renderSettings(){
       <input id="rn" placeholder="পদের নাম">
       <button id="radd">পদ যোগ করুন</button></div>`;
   }
+  if(isOwner()){ html += `<div class="card"><b>🔑 পিন ভুলে গেলে উদ্ধার শব্দ</b><p class="small">${recHash ? 'উদ্ধার শব্দ ঠিক করা আছে। বদলাতে চাইলে নতুন শব্দ লিখুন।' : 'এখনো ঠিক করা নেই। একটা গোপন শব্দ ঠিক করে রাখুন, কাউকে বলবেন না।'}</p><input id="rw" placeholder="গোপন উদ্ধার শব্দ"><button id="rws">উদ্ধার শব্দ রাখুন</button></div>`; }
   b.innerHTML = html;
+  const rws = document.getElementById("rws");
+  if(rws) rws.onclick = async () => { const w = document.getElementById("rw").value.trim(); if(w.length < 4){ alert("শব্দ কমপক্ষে ৪ অক্ষরের দিন"); return; } await setDoc(doc(db,"settings","recovery"), {hash: await sha(w)}); alert("উদ্ধার শব্দ রাখা হয়েছে। মনে রাখবেন"); document.getElementById("rw").value = ""; };
   document.getElementById("pc").onclick = async () => {
     const p = people.find(x => x.id === me.id);
     const o = document.getElementById("op").value, n = document.getElementById("npn").value.trim();
@@ -416,7 +448,7 @@ function renderHM(){
     for(let k=40;k>at;k--){ const src = ship["s"+(k-1)]; if(src){ await setDoc(doc(db,"hm","s"+k), src); } else { await deleteDoc(doc(db,"hm","s"+k)); } }
     await deleteDoc(doc(db,"hm","s"+at));
   };
-  b.querySelectorAll("[data-hrow]").forEach(tr => tr.onclick = (e) => { if(e.target.tagName==='BUTTON') return; const i = Number(tr.dataset.hrow); hmSel = (hmSel===i) ? null : i; b.querySelectorAll("[data-hrow]").forEach(x => { x.style.background = (Number(x.dataset.hrow)===hmSel) ? ROWCOL : ""; }); });
+  b.querySelectorAll("[data-hrow]").forEach(tr => { if(Number(tr.dataset.hrow)===hmSel) tr.classList.add("rsel"); const pick = (e) => { if(e.target.tagName==='BUTTON') return; const i = Number(tr.dataset.hrow); hmSel = (hmSel===i) ? null : i; b.querySelectorAll("[data-hrow]").forEach(x => x.classList.toggle("rsel", Number(x.dataset.hrow)===hmSel)); }; tr.addEventListener("click", pick); tr.addEventListener("focusin", (e) => { const i = Number(tr.dataset.hrow); if(hmSel!==i){ hmSel = i; b.querySelectorAll("[data-hrow]").forEach(x => x.classList.toggle("rsel", Number(x.dataset.hrow)===hmSel)); } }); });
   b.querySelectorAll("[data-hup]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); if(!confirm("এই সারির উপরে একটা খালি সারি যোগ হবে। নিচের সারিগুলো এক ঘর নামবে, ঠিক আছে?")) return; await shiftHM(Number(btn.dataset.hup)); });
   b.querySelectorAll("[data-hdn]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); if(!confirm("এই সারির নিচে একটা খালি সারি যোগ হবে। নিচের সারিগুলো এক ঘর নামবে, ঠিক আছে?")) return; await shiftHM(Number(btn.dataset.hdn)+1); });
   b.querySelectorAll("[data-hdel]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); const at = Number(btn.dataset.hdel); if(!confirm("সারি " + at + " মুছে যাবে। নিচের সারিগুলো এক ঘর উপরে উঠবে, ঠিক আছে?")) return; for(let k=at;k<40;k++){ const src = ship["s"+(k+1)]; if(src){ await setDoc(doc(db,"hm","s"+k), src); } else { await deleteDoc(doc(db,"hm","s"+k)); } } await deleteDoc(doc(db,"hm","s40")); });
@@ -526,7 +558,7 @@ function renderRS(){
   };
   b.querySelectorAll("[data-rup]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); if(!confirm("এই সারির উপরে একটা খালি সারি যোগ হবে, ঠিক আছে?")) return; await insertRs(btn.dataset.rup, false); });
   b.querySelectorAll("[data-rdn]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); if(!confirm("এই সারির নিচে একটা খালি সারি যোগ হবে, ঠিক আছে?")) return; await insertRs(btn.dataset.rdn, true); });
-  b.querySelectorAll("[data-rrow]").forEach(tr => tr.onclick = (e) => { if(e.target.tagName==='BUTTON') return; const id = tr.dataset.rrow; rsSel = (rsSel===id) ? null : id; b.querySelectorAll("[data-rrow]").forEach(x => { x.style.background = (x.dataset.rrow===rsSel) ? ROWCOL : ""; }); });
+  b.querySelectorAll("[data-rrow]").forEach(tr => { if(tr.dataset.rrow===rsSel) tr.classList.add("rsel"); const pick = (e) => { if(e.target.tagName==='BUTTON') return; const id = tr.dataset.rrow; rsSel = (rsSel===id) ? null : id; b.querySelectorAll("[data-rrow]").forEach(x => x.classList.toggle("rsel", x.dataset.rrow===rsSel)); }; tr.addEventListener("click", pick); tr.addEventListener("focusin", (e) => { const id = tr.dataset.rrow; if(rsSel!==id){ rsSel = id; b.querySelectorAll("[data-rrow]").forEach(x => x.classList.toggle("rsel", x.dataset.rrow===rsSel)); } }); });
   b.querySelectorAll("[data-rdel]").forEach(btn => btn.onclick = async () => {
     if(confirm("শুধু এই একটা সারি মুছে যাবে, ঠিক আছে?")) await deleteDoc(doc(db,"rs",btn.dataset.rdel));
   });
