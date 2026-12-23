@@ -100,6 +100,13 @@ let viewMonth = today().slice(0,7);
 let staffQ = "";
 const ROWCOL = "#fde68a";
 let hmSel = null;
+let hmPages = {};
+let hmCur = "p1";
+let hmArch = false;
+onSnapshot(collection(db,"hmpages"), s => { hmPages = {}; s.docs.forEach(d => { hmPages[d.id] = d.data(); }); if(tab==='hm'){ const a = document.activeElement; if(!(a && a.tagName==='INPUT' && a.closest('#body'))) render(); } });
+function hmPrefix(p){ return p==="p1" ? "" : p+"_"; }
+function hmKey(i){ return hmCur==="p1" ? "s"+i : hmCur+"_s"+i; }
+function hmActive(){ return Object.keys(hmPages).filter(k => !hmPages[k].archived).sort((a,b)=>(hmPages[a].at||0)-(hmPages[b].at||0)); }
 let rsSel = null;
 
 function render(){
@@ -332,13 +339,24 @@ function renderHM(){
   const b = document.getElementById("body");
   const th = "padding:8px;border:1px solid #94a3b8;background:#0f766e;color:#fff;font-size:13px;white-space:nowrap";
   const td = "padding:4px;border:1px solid #cbd5e1;text-align:center;background:#fff";
-  let html = `<div class="card"><b>H&M শিপমেন্ট ট্র্যাকিং</b><div class="small">ডানে-বাঁয়ে সরিয়ে দেখুন। টিক দেবেন ফিনিশিং ইনচার্জ ও ফিনিশিং ম্যানেজার। অর্ডার, স্টাইল ও কোয়ান্টিটি শুধু মালিক লিখবেন।</div><button id="hmprint" class="grey">⬇ ডাউনলোড / প্রিন্ট</button></div>`;
+  const act = hmActive();
+  if(act.length === 0 && Object.keys(hmPages).length === 0 && isOwner()){ setDoc(doc(db,"hmpages","p1"), {title:"", at:1, archived:false}); }
+  if(!hmArch && !act.includes(hmCur) && act.length) hmCur = act[0];
+  const arch = Object.keys(hmPages).filter(k => hmPages[k].archived).sort((a,b)=>(hmPages[b].at||0)-(hmPages[a].at||0));
+  const pageTitle = (k) => (hmPages[k] && hmPages[k].title) ? hmPages[k].title : ("পেজ " + (Object.keys(hmPages).sort((a,b)=>(hmPages[a].at||0)-(hmPages[b].at||0)).indexOf(k)+1));
+  let pbar = `<div class="card"><div style="display:flex;gap:6px;flex-wrap:wrap">` + act.map(k => `<button data-hpg="${k}" class="${(!hmArch && hmCur===k)?'':'grey'}" style="width:auto;margin:0;padding:10px 14px;font-size:15px">${esc(pageTitle(k))}</button>`).join("") + (isOwner()?`<button id="hpadd" style="width:auto;margin:0;padding:10px 16px;font-size:18px">＋</button>`:'') + `<button id="hparch" class="${hmArch?'':'grey'}" style="width:auto;margin:0;padding:10px 14px;font-size:15px">🗄 স্টোরেজ (${arch.length})</button></div>`;
+  if(hmArch){
+    pbar += `<div style="margin-top:10px">` + (arch.length ? arch.map(k => `<button data-hpg="${k}" class="${hmCur===k?'':'grey'}" style="width:auto;margin:4px 6px 0 0;padding:8px 12px;font-size:14px">${esc(pageTitle(k))}</button>`).join("") : `<span class="small">স্টোরেজে এখনো কিছু নেই</span>`) + `</div>`;
+  }
+  if(hmPages[hmCur]){ pbar += isOwner() ? `<input id="hptitle" value="${esc(hmPages[hmCur].title||'')}" placeholder="✏ পেজের হেডলাইন লিখুন" style="font-weight:bold">` : (hmPages[hmCur].title ? `<div style="font-weight:bold;font-size:18px;margin-top:8px">${esc(hmPages[hmCur].title)}</div>` : ''); }
+  pbar += `</div>`;
+  let html = pbar + `<div class="card"><b>H&M শিপমেন্ট ট্র্যাকিং</b><div class="small">ডানে-বাঁয়ে সরিয়ে দেখুন। টিক দেবেন ফিনিশিং ইনচার্জ ও ফিনিশিং ম্যানেজার। অর্ডার, স্টাইল ও কোয়ান্টিটি শুধু মালিক লিখবেন।</div><button id="hmprint" class="grey">⬇ ডাউনলোড / প্রিন্ট</button></div>`;
   html += `<div style="overflow-x:auto;background:#fff;border-radius:10px"><table style="border-collapse:collapse;min-width:900px"><thead><tr>
     <th style="${th}">সিরিয়াল</th><th style="${th}">অর্ডার নম্বর</th><th style="${th}">স্টাইল</th><th style="${th}">অর্ডার কোয়ান্টিটি</th>
     ${HM_CHECKS.map(c => `<th style="${th}">${c[1]}</th>`).join("")}
     <th style="${th}">মালিকের রিমার্কস</th><th style="${th}">ফিনিশিং ম্যানেজারের রিমার্কস</th><th style="${th}">ফিনিশিং ইনচার্জের রিমার্কস</th><th style="${th}">সবার রিমার্কস</th></tr></thead><tbody>`;
   for(let i=1;i<=40;i++){
-    const r = ship["s"+i] || {};
+    const r = ship[hmKey(i)] || {};
     const rem = (f, who, can) => can ? `<input data-f="${f}" data-i="${i}" value="${esc(r[f]||"")}" placeholder="${who}" style="width:160px;margin:0;padding:6px;font-size:14px">` : (r[f] ? `<div style="font-size:13px;text-align:left"><b>${who}:</b> ${esc(r[f])}</div>` : "");
     const canTick = FIN_ROLES.includes(me.role);
     const fld = (f, w) => (isOwner()) ? `<input data-f="${f}" data-i="${i}" value="${esc(r[f]||"")}" style="width:${w}px;margin:0;padding:6px;font-size:14px">` : esc(r[f]||"");
@@ -352,7 +370,7 @@ function renderHM(){
   const hp = document.getElementById("hmprint");
   if(hp) hp.onclick = () => {
     const rows = [];
-    for(let i=1;i<=40;i++){ const r = ship["s"+i] || {}; if(!(r.order||r.style||r.qty||r.ready||r.qc||r.done||r.short||r.label||r.rOwner||r.rMgr||r.rInc)) continue;
+    for(let i=1;i<=40;i++){ const r = ship[hmKey(i)] || {}; if(!(r.order||r.style||r.qty||r.ready||r.qc||r.done||r.short||r.label||r.rOwner||r.rMgr||r.rInc)) continue;
       const k = (v) => v ? "✔" : "";
       rows.push("<tr><td>"+i+"</td><td>"+esc(r.order)+"</td><td>"+esc(r.style)+"</td><td>"+esc(r.qty)+"</td><td>"+k(r.ready)+"</td><td>"+k(r.qc)+"</td><td>"+k(r.done)+"</td><td>"+k(r.short)+"</td><td>"+k(r.label)+"</td><td>"+(r.rOwner?"মালিক: "+esc(r.rOwner)+"<br>":"")+(r.rMgr?"ফিনিশিং ম্যানেজার: "+esc(r.rMgr)+"<br>":"")+(r.rInc?"ফিনিশিং ইনচার্জ: "+esc(r.rInc):"")+"</td></tr>");
     }
@@ -362,9 +380,28 @@ function renderHM(){
     w.document.close();
   };
   b.querySelectorAll("[data-c]").forEach(el => el.onchange = async () => {
-    const i = el.dataset.i; const r = ship["s"+i] || {};
-    await setDoc(doc(db,"hm","s"+i), {...r, [el.dataset.c]: el.checked});
+    const i = el.dataset.i; const r = ship[hmKey(i)] || {};
+    await setDoc(doc(db,"hm",hmKey(i)), {...r, [el.dataset.c]: el.checked});
   });
+  b.querySelectorAll("[data-hpg]").forEach(btn => btn.onclick = () => { hmCur = btn.dataset.hpg; hmSel = null; render(); });
+  const hpa = document.getElementById("hpadd");
+  if(hpa) hpa.onclick = async () => {
+    const actNow = hmActive();
+    const all = Object.keys(hmPages);
+    const nextN = all.length + 1;
+    const newId = "p" + (Date.now());
+    if(actNow.length >= 3){
+      if(!confirm("তিনটা পেজ আছে। নতুন পেজ খুললে সবচেয়ে পুরনোটা স্টোরেজে চলে যাবে, ঠিক আছে?")) return;
+      const oldest = actNow[0];
+      await setDoc(doc(db,"hmpages",oldest), {...hmPages[oldest], archived:true});
+    }
+    await setDoc(doc(db,"hmpages",newId), {title:"", at:Date.now(), archived:false});
+    hmCur = newId; hmArch = false; render();
+  };
+  const hpr = document.getElementById("hparch");
+  if(hpr) hpr.onclick = () => { hmArch = !hmArch; if(hmArch){ const ar = Object.keys(hmPages).filter(k=>hmPages[k].archived); if(ar.length) hmCur = ar[0]; } else { const a2 = hmActive(); if(a2.length) hmCur = a2[0]; } render(); };
+  const hpt = document.getElementById("hptitle");
+  if(hpt) hpt.onchange = async () => { await setDoc(doc(db,"hmpages",hmCur), {...hmPages[hmCur], title: hpt.value.trim()}); };
   const shiftHM = async (at) => {
     for(let k=40;k>at;k--){ const src = ship["s"+(k-1)]; if(src){ await setDoc(doc(db,"hm","s"+k), src); } else { await deleteDoc(doc(db,"hm","s"+k)); } }
     await deleteDoc(doc(db,"hm","s"+at));
@@ -375,14 +412,14 @@ function renderHM(){
   b.querySelectorAll("[data-hdel]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); const at = Number(btn.dataset.hdel); if(!confirm("সারি " + at + " মুছে যাবে। নিচের সারিগুলো এক ঘর উপরে উঠবে, ঠিক আছে?")) return; for(let k=at;k<40;k++){ const src = ship["s"+(k+1)]; if(src){ await setDoc(doc(db,"hm","s"+k), src); } else { await deleteDoc(doc(db,"hm","s"+k)); } } await deleteDoc(doc(db,"hm","s40")); });
   b.querySelectorAll("[data-all]").forEach(el => el.onchange = async () => {
     const v = el.value.trim(); if(!v) return;
-    const i = el.dataset.all; const r = ship["s"+i] || {};
+    const i = el.dataset.all; const r = ship[hmKey(i)] || {};
     const line = v + " — " + me.name + " (" + me.role + "), " + today();
-    await setDoc(doc(db,"hm","s"+i), {...r, rAll: (r.rAll ? r.rAll + "\n" : "") + line});
+    await setDoc(doc(db,"hm",hmKey(i)), {...r, rAll: (r.rAll ? r.rAll + "\n" : "") + line});
     el.value = "";
   });
   b.querySelectorAll("[data-f]").forEach(el => el.onchange = async () => {
-    const i = el.dataset.i; const r = ship["s"+i] || {};
-    await setDoc(doc(db,"hm","s"+i), {...r, [el.dataset.f]: el.value.trim()});
+    const i = el.dataset.i; const r = ship[hmKey(i)] || {};
+    await setDoc(doc(db,"hm",hmKey(i)), {...r, [el.dataset.f]: el.value.trim()});
   });
 }
 
