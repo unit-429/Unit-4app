@@ -120,7 +120,7 @@ let viewDate = today();
 let viewMonth = today().slice(0,7);
 let staffQ = "";
 const ROWCOL = "#fcd34d";
-const ROWCOLS = ["#fcd34d","#fca5a5","#93c5fd","#86efac"];
+
 const st = document.createElement("style"); st.textContent = "tr.rsel td{background:#fcd34d !important} tr.rsel td input{background:transparent !important} tr.rsel{outline:3px solid #b45309}"; document.head.appendChild(st);
 let hmSel = null;
 let hmPages = {};
@@ -181,7 +181,7 @@ let jbSel = null;
 function jbQuiet(){ const a = document.activeElement; return !(a && a.tagName==='INPUT' && a.closest('#body')); }
 onSnapshot(collection(db,"jb"), s => { jbData = {}; s.docs.forEach(d => { jbData[d.id] = d.data(); }); if(me && tab==='jb' && jbQuiet()) render(); });
 onSnapshot(doc(db,"settings","jb"), s => { jbTitle = s.exists() ? (s.data().title||"") : ""; if(me && tab==='jb' && jbQuiet()) render(); });
-const JB_COLS = [["job","জব নম্বর",100,"m"],["style","স্টাইল",120,"m"],["color","কালার",100,"m"],["qty","অর্ডার কোয়ান্টিটি",110,"m"],["inp","ইনপুট",90,"m"],["out","আউটপুট",90,"m"],["pack","প্যাক",90,"p"]];
+
 const JB_DEFAULT = [["job","জব নম্বর",100,"m"],["style","স্টাইল",120,"m"],["color","কালার",100,"m"],["qty","অর্ডার কোয়ান্টিটি",110,"m"],["inp","ইনপুট",90,"m"],["out","আউটপুট",90,"m"],["rej","সুইং রিজেক্ট",90,"m"],["bal","সুইং আউটপুট ব্যালেন্স",110,"m"],["pack","প্যাক",90,"p"],["ship","শিপ আউট",90,"p"]];
 let jbColsData = null;
 let jbColSel = null;
@@ -197,11 +197,12 @@ function renderJB(){
   const ids = Object.keys(jbData).sort((x,y) => Number(x.slice(1)) - Number(y.slice(1)));
   const th = "padding:8px;border:1px solid #94a3b8;background:#0f766e;color:#fff;font-size:13px;white-space:nowrap";
   const td = "padding:4px;border:1px solid #cbd5e1;vertical-align:top";
-  let html = `<div class="card"><b>📋 H&M অল স্টাইল</b>` + (isOwner() ? `<input id="jbt" value="${esc(jbTitle)}" placeholder="✏ হেডলাইন লিখুন" style="font-weight:bold">` : (jbTitle ? `<div style="font-weight:bold;font-size:18px;margin-top:8px">${esc(jbTitle)}</div>` : "")) + (jbCanMain() ? `<div style="display:flex;gap:6px;margin-top:8px"><button class="grey" data-jq="1" style="margin:0">＋১</button><button class="grey" data-jq="5" style="margin:0">＋৫</button><button class="grey" data-jq="10" style="margin:0">＋১০</button></div>` : "") + `<div class="small" style="margin-top:6px">🔒 চিহ্নের কলাম (প্যাক, শিপ আউট) লিখবেন শুধু ফিনিশিং ইনচার্জ ও ফিনিশিং ম্যানেজার। বাকি সব ঘর লিখবেন Owner, ইনপুট সুপারভাইজার ও রিপোর্টার। রিমার্কসে সবাই লিখতে পারবেন।</div></div>`;
-  html += `<div style="overflow-x:auto;background:#fff;border-radius:10px"><table style="border-collapse:collapse;min-width:1300px"><thead><tr><th style="${th}">#</th>` + jbCols().map((c, ci) => `<th data-jc="${c[0]}" class="${jbColSel===c[0]?'csel':''}" style="${th}">${esc(c[1])}${c[3]==='p'?' 🔒':''}${isOwner()?`<div style="display:flex;gap:2px;justify-content:center;margin-top:4px"><button data-cl="${ci}" style="${SB}">⬅＋</button><button data-cr="${ci}" style="${SB}">＋➡</button><button class="grey" data-ce="${ci}" style="${SB}">✏</button><button class="red" data-cd="${ci}" style="${SB}">🗑</button></div>`:''}</th>`).join("") + `<th style="${th}">রিমার্কস</th></tr></thead><tbody>`;
+  const calc = {}; ids.forEach(id => { calc[id] = rsEval(id, ids, 0, jbData, jbCols()); });
+  let html = `<div class="card"><b>📋 H&M অল স্টাইল</b>` + (isOwner() ? `<input id="jbt" value="${esc(jbTitle)}" placeholder="✏ হেডলাইন লিখুন" style="font-weight:bold">` : (jbTitle ? `<div style="font-weight:bold;font-size:18px;margin-top:8px">${esc(jbTitle)}</div>` : "")) + (jbCanMain() ? `<div style="display:flex;gap:6px;margin-top:8px"><button class="grey" data-jq="1" style="margin:0">＋১</button><button class="grey" data-jq="5" style="margin:0">＋৫</button><button class="grey" data-jq="10" style="margin:0">＋১০</button><button class="red" data-jm="1" style="margin:0">－১</button><button class="red" data-jm="5" style="margin:0">－৫</button><button class="red" data-jm="10" style="margin:0">－১০</button></div>` : "") + `<div class="small" style="margin-top:6px">🔒 চিহ্নের কলাম (প্যাক, শিপ আউট) লিখবেন শুধু ফিনিশিং ইনচার্জ ও ফিনিশিং ম্যানেজার। বাকি সব ঘর লিখবেন Owner, ইনপুট সুপারভাইজার ও রিপোর্টার। ঘরে = দিয়ে হিসাব চলবে, যেমন =E2-F2-G2 (কলামের অক্ষর আর সারির নম্বর)। রিমার্কসে সবাই লিখতে পারবেন।</div></div>`;
+  html += `<div style="overflow-x:auto;background:#fff;border-radius:10px"><table style="border-collapse:collapse;min-width:1300px"><thead><tr><th style="${th}">#</th>` + jbCols().map((c, ci) => `<th data-jc="${c[0]}" class="${jbColSel===c[0]?'csel':''}" style="${th}">${esc(c[1])}${c[3]==='p'?' 🔒':''}<br><span style="font-weight:normal;font-size:11px">(${colName(ci)})</span>${isOwner()?`<div style="display:flex;gap:2px;justify-content:center;margin-top:4px"><button data-cl="${ci}" style="${SB}">⬅＋</button><button data-cr="${ci}" style="${SB}">＋➡</button><button class="grey" data-ce="${ci}" style="${SB}">✏</button><button class="red" data-cd="${ci}" style="${SB}">🗑</button></div>`:''}</th>`).join("") + `<th style="${th}">রিমার্কস</th></tr></thead><tbody>`;
   ids.forEach((id, n) => {
     const r = jbData[id] || {};
-    const cells = jbCols().map(c => { const can = c[3] === "p" ? jbCanPack() : jbCanMain(); return `<td data-jc="${c[0]}" class="${jbColSel===c[0]?'csel':''}" style="${td}">` + (can ? `<input data-jf="${c[0]}" data-jid="${id}" value="${esc(r[c[0]]||"")}" style="width:${c[2]}px;margin:0;padding:8px;font-size:14px">` : `<div style="min-width:${c[2]}px;padding:6px;font-size:14px">${esc(r[c[0]]||"")}</div>`) + `</td>`; }).join("");
+    const cells = jbCols().map(c => { const can = c[3] === "p" ? jbCanPack() : jbCanMain(); return `<td data-jc="${c[0]}" class="${jbColSel===c[0]?'csel':''}" style="${td}">` + (can ? `<input data-jf="${c[0]}" data-jid="${id}" value="${esc(String(r[c[0]]||"").startsWith("=") ? calc[id][c[0]] : (r[c[0]]||""))}" data-raw="${esc(r[c[0]]||"")}" style="width:${c[2]}px;margin:0;padding:8px;font-size:14px">` : `<div style="min-width:${c[2]}px;padding:6px;font-size:14px">${esc(String(r[c[0]]||"").startsWith("=") ? calc[id][c[0]] : (r[c[0]]||""))}</div>`) + `</td>`; }).join("");
     html += `<tr data-jrow="${id}" class="${jbSel===id?'rsel':''}"><td style="${td}"><b>${n+1}</b>${jbCanMain()?`<div style="display:flex;gap:2px;justify-content:center;margin-top:4px"><button data-ju="${id}" style="${SB}">⬆+</button><button data-jd="${id}" style="${SB}">⬇+</button><button class="red" data-jdel="${id}" style="${SB}">🗑</button></div>`:''}</td>${cells}<td style="${td};min-width:240px">${r.rem?`<div style="white-space:pre-wrap;font-size:13px;margin-bottom:4px">${esc(r.rem)}</div>`:''}<input data-jr="${id}" placeholder="রিমার্কস লিখুন" style="margin:0;padding:8px;font-size:14px;width:230px"></td></tr>`;
   });
   html += `</tbody></table></div>`;
@@ -210,9 +211,11 @@ function renderJB(){
   b.querySelectorAll("[data-jq]").forEach(btn => btn.onclick = async () => { const q = Number(btn.dataset.jq); const last = ids.length ? Number(ids[ids.length-1].slice(1)) : 0; for(let k=1;k<=q;k++){ await setDoc(doc(db,"jb","j"+(last+k)), {}); } });
   b.querySelectorAll("[data-jdel]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); if(!confirm("শুধু এই একটা সারি মুছে যাবে, ঠিক আছে?")) return; await deleteDoc(doc(db,"jb",btn.dataset.jdel)); });
   b.querySelectorAll("[data-jrow]").forEach(tr => { const pick = (e) => { if(e.target.tagName==='BUTTON') return; jbSel = tr.dataset.jrow; const tc = e.target.closest ? e.target.closest("td") : null; if(tc && tc.dataset.jc) jbColSel = tc.dataset.jc; jbPaint(b); }; tr.addEventListener("click", pick); tr.addEventListener("focusin", pick); });
+  b.querySelectorAll("[data-jf]").forEach(el => { el.onfocus = () => { el.value = el.dataset.raw; }; el.onkeydown = (ev) => { if(ev.key === 'Enter'){ ev.preventDefault(); el.blur(); } }; });
   b.querySelectorAll("[data-jf]").forEach(el => el.onchange = async () => { const id = el.dataset.jid; await setDoc(doc(db,"jb",id), {...(jbData[id]||{}), [el.dataset.jf]: el.value.trim()}); });
   b.querySelectorAll("[data-jr]").forEach(el => el.onchange = async () => { const v = el.value.trim(); if(!v) return; const id = el.dataset.jr; const old = (jbData[id]||{}).rem || ""; const line = v + " — " + me.name + " (" + rl(me.role) + "), " + today(); await setDoc(doc(db,"jb",id), {...(jbData[id]||{}), rem: old ? old + "\n" + line : line}); el.value = ""; });
   const cols = jbCols();
+  b.querySelectorAll("[data-jm]").forEach(x => x.onclick = async () => { const q = Number(x.dataset.jm); const del = ids.slice(Math.max(0, ids.length - q)); if(!del.length) return; if(!confirm("শেষ থেকে " + del.length + "টা সারি মুছে যাবে, ঠিক আছে?")) return; for(const did of del){ await deleteDoc(doc(db,"jb",did)); } });
   const insJ = async (id, below) => { const idx = ids.indexOf(id) + (below ? 1 : 0); const arr = ids.map(k => jbData[k]); arr.splice(idx, 0, {}); for(let k=0;k<arr.length;k++){ await setDoc(doc(db,"jb","j"+(k+1)), arr[k]); } for(const oid of ids){ if(Number(oid.slice(1)) > arr.length) await deleteDoc(doc(db,"jb",oid)); } };
   b.querySelectorAll("[data-ju]").forEach(x => x.onclick = async (e) => { e.stopPropagation(); if(confirm("এই সারির উপরে একটা খালি সারি যোগ হবে, ঠিক আছে?")) await insJ(x.dataset.ju, false); });
   b.querySelectorAll("[data-jd]").forEach(x => x.onclick = async (e) => { e.stopPropagation(); if(confirm("এই সারির নিচে একটা খালি সারি যোগ হবে, ঠিক আছে?")) await insJ(x.dataset.jd, true); });
@@ -558,11 +561,11 @@ function renderHM(){
 }
 
 function colName(i){ let s=""; i++; while(i>0){ const m=(i-1)%26; s=String.fromCharCode(65+m)+s; i=Math.floor((i-1)/26);} return s; }
-function rsEval(id, ids, depth){
+function rsEval(id, ids, depth, data, cols){ data = data || rsData; cols = cols || RS_COLS;
   depth = depth || 0;
-  const row = rsData[id] || {};
+  const row = data[id] || {};
   const out = {};
-  RS_COLS.forEach(c => {
+  cols.forEach(c => {
     let v = row[c[0]];
     if(typeof v === "string" && v.trim().startsWith("=")){
       if(depth > 6){ out[c[0]] = "#LOOP"; return; }
@@ -570,8 +573,8 @@ function rsEval(id, ids, depth){
         let ex = v.trim().slice(1).toUpperCase();
         ex = ex.replace(/([A-Z]{1,2})(\d+)/g, (m, col, rn) => {
           let ci = 0; for(const ch of col){ ci = ci*26 + (ch.charCodeAt(0)-64); } ci--;
-          const tid = ids[Number(rn)-1]; if(tid === undefined || ci < 0 || ci >= RS_COLS.length) return "0";
-          const val = (tid === id && depth === 0 && ci === RS_COLS.findIndex(x=>x[0]===c[0])) ? "0" : (rsEval(tid, ids, depth+1)[RS_COLS[ci][0]]);
+          const tid = ids[Number(rn)-1]; if(tid === undefined || ci < 0 || ci >= cols.length) return "0";
+          const val = (tid === id && depth === 0 && ci === cols.findIndex(x=>x[0]===c[0])) ? "0" : (rsEval(tid, ids, depth+1, data, cols)[cols[ci][0]]);
           const n = parseFloat(String(val).replace(/,/g,"")); return isNaN(n) ? "0" : String(n);
         });
         ex = ex.replace(/SUM\(([^)]*)\)/g, "($1)").replace(/,/g, "+");
@@ -635,11 +638,11 @@ function renderRS(){
     const all = Object.keys(rsData).sort((a,b)=>Number(a.slice(1))-Number(b.slice(1)));
     const pos = all.indexOf(afterId);
     const last = Number(all[all.length-1].slice(1));
-    for(let k=all.length-1;k>pos;k--){ const nid = "r"+(Number(all[k].slice(1))+0); }
+    
     const moved = all.slice(pos+1);
-    for(let k=moved.length-1;k>=0;k--){ const oldId = moved[k]; const data = rsData[oldId]; const newId = "r"+(Number(oldId.slice(1))+1000000+k); await setDoc(doc(db,"rs",newId), data); await deleteDoc(doc(db,"rs",oldId)); }
+    
     const base = Number(afterId.slice(1));
-    const keep = Object.keys(rsData).filter(x => Number(x.slice(1)) > 1000000 - 1 + 0);
+    
   };
   const insertRs = async (id, below) => {
     const all = Object.keys(rsData).sort((a,b)=>Number(a.slice(1))-Number(b.slice(1)));
