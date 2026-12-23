@@ -33,6 +33,7 @@ button.grey{background:#64748b}
 .tabs button{margin:0;font-size:16px;padding:12px 4px}
 .small{font-size:13px;color:#475569}
 input[type=checkbox]{accent-color:#dc2626}
+td.csel,th.csel{background:#bae6fd !important} th.csel{background:#0369a1 !important} td.csel input{background:transparent !important}
 #app>.card:first-child{position:relative}
 #dmenu{position:absolute;right:8px;top:100%;z-index:60;background:#fff;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 10px 28px #0005;padding:6px;min-width:230px;margin-top:4px;max-height:75vh;overflow:auto}
 #dmenu button{display:block;width:100%;text-align:left;margin:3px 0;padding:12px 14px;font-size:17px}
@@ -181,6 +182,14 @@ function jbQuiet(){ const a = document.activeElement; return !(a && a.tagName===
 onSnapshot(collection(db,"jb"), s => { jbData = {}; s.docs.forEach(d => { jbData[d.id] = d.data(); }); if(me && tab==='jb' && jbQuiet()) render(); });
 onSnapshot(doc(db,"settings","jb"), s => { jbTitle = s.exists() ? (s.data().title||"") : ""; if(me && tab==='jb' && jbQuiet()) render(); });
 const JB_COLS = [["job","জব নম্বর",100,"m"],["style","স্টাইল",120,"m"],["color","কালার",100,"m"],["qty","অর্ডার কোয়ান্টিটি",110,"m"],["inp","ইনপুট",90,"m"],["out","আউটপুট",90,"m"],["pack","প্যাক",90,"p"]];
+const JB_DEFAULT = [["job","জব নম্বর",100,"m"],["style","স্টাইল",120,"m"],["color","কালার",100,"m"],["qty","অর্ডার কোয়ান্টিটি",110,"m"],["inp","ইনপুট",90,"m"],["out","আউটপুট",90,"m"],["rej","সুইং রিজেক্ট",90,"m"],["bal","সুইং আউটপুট ব্যালেন্স",110,"m"],["pack","প্যাক",90,"p"],["ship","শিপ আউট",90,"p"]];
+let jbColsData = null;
+let jbColSel = null;
+const SB = "margin:0;padding:3px 6px;font-size:12px;width:auto";
+onSnapshot(doc(db,"settings","jbcols"), s => { jbColsData = s.exists() ? (s.data().cols||null) : null; if(me && tab==='jb' && jbQuiet()) render(); });
+function jbCols(){ return (jbColsData && jbColsData.length) ? jbColsData.map(o => [o.k,o.n,o.w,o.t]) : JB_DEFAULT; }
+async function jbSaveCols(c){ await setDoc(doc(db,"settings","jbcols"), {cols: c.map(a => ({k:a[0], n:a[1], w:a[2], t:a[3]}))}); }
+function jbPaint(b){ b.querySelectorAll("[data-jrow]").forEach(x => x.classList.toggle("rsel", x.dataset.jrow===jbSel)); b.querySelectorAll("[data-jc]").forEach(x => x.classList.toggle("csel", x.dataset.jc===jbColSel)); }
 function jbCanMain(){ return isOwner() || me.role === "ইনপুট সুপারভাইজার" || me.role === "রিপোর্টার"; }
 function jbCanPack(){ return me.role === "ফিনিশিং ইনচার্জ" || me.role === "ফিনিশিং ম্যানেজার"; }
 function renderJB(){
@@ -188,21 +197,31 @@ function renderJB(){
   const ids = Object.keys(jbData).sort((x,y) => Number(x.slice(1)) - Number(y.slice(1)));
   const th = "padding:8px;border:1px solid #94a3b8;background:#0f766e;color:#fff;font-size:13px;white-space:nowrap";
   const td = "padding:4px;border:1px solid #cbd5e1;vertical-align:top";
-  let html = `<div class="card"><b>📋 H&M অল স্টাইল</b>` + (isOwner() ? `<input id="jbt" value="${esc(jbTitle)}" placeholder="✏ হেডলাইন লিখুন" style="font-weight:bold">` : (jbTitle ? `<div style="font-weight:bold;font-size:18px;margin-top:8px">${esc(jbTitle)}</div>` : "")) + (jbCanMain() ? `<div style="display:flex;gap:6px;margin-top:8px"><button class="grey" data-jq="1" style="margin:0">＋১</button><button class="grey" data-jq="5" style="margin:0">＋৫</button><button class="grey" data-jq="10" style="margin:0">＋১০</button></div>` : "") + `<div class="small" style="margin-top:6px">প্যাক ছাড়া সব ঘর লিখতে পারবেন Owner, ইনপুট সুপারভাইজার ও রিপোর্টার। প্যাক লিখবেন শুধু ফিনিশিং ইনচার্জ ও ফিনিশিং ম্যানেজার। রিমার্কসে সবাই লিখতে পারবেন।</div></div>`;
-  html += `<div style="overflow-x:auto;background:#fff;border-radius:10px"><table style="border-collapse:collapse;min-width:1000px"><thead><tr><th style="${th}">#</th>` + JB_COLS.map(c => `<th style="${th}">${c[1]}</th>`).join("") + `<th style="${th}">রিমার্কস</th></tr></thead><tbody>`;
+  let html = `<div class="card"><b>📋 H&M অল স্টাইল</b>` + (isOwner() ? `<input id="jbt" value="${esc(jbTitle)}" placeholder="✏ হেডলাইন লিখুন" style="font-weight:bold">` : (jbTitle ? `<div style="font-weight:bold;font-size:18px;margin-top:8px">${esc(jbTitle)}</div>` : "")) + (jbCanMain() ? `<div style="display:flex;gap:6px;margin-top:8px"><button class="grey" data-jq="1" style="margin:0">＋১</button><button class="grey" data-jq="5" style="margin:0">＋৫</button><button class="grey" data-jq="10" style="margin:0">＋১০</button></div>` : "") + `<div class="small" style="margin-top:6px">🔒 চিহ্নের কলাম (প্যাক, শিপ আউট) লিখবেন শুধু ফিনিশিং ইনচার্জ ও ফিনিশিং ম্যানেজার। বাকি সব ঘর লিখবেন Owner, ইনপুট সুপারভাইজার ও রিপোর্টার। রিমার্কসে সবাই লিখতে পারবেন।</div></div>`;
+  html += `<div style="overflow-x:auto;background:#fff;border-radius:10px"><table style="border-collapse:collapse;min-width:1300px"><thead><tr><th style="${th}">#</th>` + jbCols().map((c, ci) => `<th data-jc="${c[0]}" class="${jbColSel===c[0]?'csel':''}" style="${th}">${esc(c[1])}${c[3]==='p'?' 🔒':''}${isOwner()?`<div style="display:flex;gap:2px;justify-content:center;margin-top:4px"><button data-cl="${ci}" style="${SB}">⬅＋</button><button data-cr="${ci}" style="${SB}">＋➡</button><button class="grey" data-ce="${ci}" style="${SB}">✏</button><button class="red" data-cd="${ci}" style="${SB}">🗑</button></div>`:''}</th>`).join("") + `<th style="${th}">রিমার্কস</th></tr></thead><tbody>`;
   ids.forEach((id, n) => {
     const r = jbData[id] || {};
-    const cells = JB_COLS.map(c => { const can = c[3] === "p" ? jbCanPack() : jbCanMain(); return `<td style="${td}">` + (can ? `<input data-jf="${c[0]}" data-jid="${id}" value="${esc(r[c[0]]||"")}" style="width:${c[2]}px;margin:0;padding:8px;font-size:14px">` : `<div style="min-width:${c[2]}px;padding:6px;font-size:14px">${esc(r[c[0]]||"")}</div>`) + `</td>`; }).join("");
-    html += `<tr data-jrow="${id}" class="${jbSel===id?'rsel':''}"><td style="${td}"><b>${n+1}</b>${jbCanMain()?`<div><button class="red" data-jdel="${id}" style="margin:4px 0 0;padding:4px 8px;font-size:13px;width:auto">🗑</button></div>`:''}</td>${cells}<td style="${td};min-width:240px">${r.rem?`<div style="white-space:pre-wrap;font-size:13px;margin-bottom:4px">${esc(r.rem)}</div>`:''}<input data-jr="${id}" placeholder="রিমার্কস লিখুন" style="margin:0;padding:8px;font-size:14px;width:230px"></td></tr>`;
+    const cells = jbCols().map(c => { const can = c[3] === "p" ? jbCanPack() : jbCanMain(); return `<td data-jc="${c[0]}" class="${jbColSel===c[0]?'csel':''}" style="${td}">` + (can ? `<input data-jf="${c[0]}" data-jid="${id}" value="${esc(r[c[0]]||"")}" style="width:${c[2]}px;margin:0;padding:8px;font-size:14px">` : `<div style="min-width:${c[2]}px;padding:6px;font-size:14px">${esc(r[c[0]]||"")}</div>`) + `</td>`; }).join("");
+    html += `<tr data-jrow="${id}" class="${jbSel===id?'rsel':''}"><td style="${td}"><b>${n+1}</b>${jbCanMain()?`<div style="display:flex;gap:2px;justify-content:center;margin-top:4px"><button data-ju="${id}" style="${SB}">⬆+</button><button data-jd="${id}" style="${SB}">⬇+</button><button class="red" data-jdel="${id}" style="${SB}">🗑</button></div>`:''}</td>${cells}<td style="${td};min-width:240px">${r.rem?`<div style="white-space:pre-wrap;font-size:13px;margin-bottom:4px">${esc(r.rem)}</div>`:''}<input data-jr="${id}" placeholder="রিমার্কস লিখুন" style="margin:0;padding:8px;font-size:14px;width:230px"></td></tr>`;
   });
   html += `</tbody></table></div>`;
   if(!ids.length) html += `<div class="card small">এখনো কোনো সারি নেই।${jbCanMain()?' উপরের ＋ বোতাম চাপুন।':''}</div>`;
   b.innerHTML = html;
   b.querySelectorAll("[data-jq]").forEach(btn => btn.onclick = async () => { const q = Number(btn.dataset.jq); const last = ids.length ? Number(ids[ids.length-1].slice(1)) : 0; for(let k=1;k<=q;k++){ await setDoc(doc(db,"jb","j"+(last+k)), {}); } });
   b.querySelectorAll("[data-jdel]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); if(!confirm("শুধু এই একটা সারি মুছে যাবে, ঠিক আছে?")) return; await deleteDoc(doc(db,"jb",btn.dataset.jdel)); });
-  b.querySelectorAll("[data-jrow]").forEach(tr => { const pick = (e) => { if(e.target.tagName==='BUTTON') return; jbSel = tr.dataset.jrow; b.querySelectorAll("[data-jrow]").forEach(x => x.classList.toggle("rsel", x.dataset.jrow===jbSel)); }; tr.addEventListener("click", pick); tr.addEventListener("focusin", pick); });
+  b.querySelectorAll("[data-jrow]").forEach(tr => { const pick = (e) => { if(e.target.tagName==='BUTTON') return; jbSel = tr.dataset.jrow; const tc = e.target.closest ? e.target.closest("td") : null; if(tc && tc.dataset.jc) jbColSel = tc.dataset.jc; jbPaint(b); }; tr.addEventListener("click", pick); tr.addEventListener("focusin", pick); });
   b.querySelectorAll("[data-jf]").forEach(el => el.onchange = async () => { const id = el.dataset.jid; await setDoc(doc(db,"jb",id), {...(jbData[id]||{}), [el.dataset.jf]: el.value.trim()}); });
   b.querySelectorAll("[data-jr]").forEach(el => el.onchange = async () => { const v = el.value.trim(); if(!v) return; const id = el.dataset.jr; const old = (jbData[id]||{}).rem || ""; const line = v + " — " + me.name + " (" + rl(me.role) + "), " + today(); await setDoc(doc(db,"jb",id), {...(jbData[id]||{}), rem: old ? old + "\n" + line : line}); el.value = ""; });
+  const cols = jbCols();
+  const insJ = async (id, below) => { const idx = ids.indexOf(id) + (below ? 1 : 0); const arr = ids.map(k => jbData[k]); arr.splice(idx, 0, {}); for(let k=0;k<arr.length;k++){ await setDoc(doc(db,"jb","j"+(k+1)), arr[k]); } for(const oid of ids){ if(Number(oid.slice(1)) > arr.length) await deleteDoc(doc(db,"jb",oid)); } };
+  b.querySelectorAll("[data-ju]").forEach(x => x.onclick = async (e) => { e.stopPropagation(); if(confirm("এই সারির উপরে একটা খালি সারি যোগ হবে, ঠিক আছে?")) await insJ(x.dataset.ju, false); });
+  b.querySelectorAll("[data-jd]").forEach(x => x.onclick = async (e) => { e.stopPropagation(); if(confirm("এই সারির নিচে একটা খালি সারি যোগ হবে, ঠিক আছে?")) await insJ(x.dataset.jd, true); });
+  const newCol = async (ci, after) => { const nm = prompt("নতুন কলামের নাম লিখুন"); if(!nm || !nm.trim()) return; const pk = confirm("এই কলাম কি প্যাকের মতো? OK চাপলে শুধু ফিনিশিং ইনচার্জ ও ফিনিশিং ম্যানেজার লিখবেন। Cancel চাপলে রিপোর্টার, ইনপুট সুপারভাইজার ও Owner লিখবেন।"); const nc = cols.slice(); nc.splice(ci + (after ? 1 : 0), 0, ["c"+Date.now(), nm.trim(), 100, pk ? "p" : "m"]); await jbSaveCols(nc); };
+  b.querySelectorAll("[data-cl]").forEach(x => x.onclick = (e) => { e.stopPropagation(); newCol(Number(x.dataset.cl), false); });
+  b.querySelectorAll("[data-cr]").forEach(x => x.onclick = (e) => { e.stopPropagation(); newCol(Number(x.dataset.cr), true); });
+  b.querySelectorAll("[data-ce]").forEach(x => x.onclick = async (e) => { e.stopPropagation(); const ci = Number(x.dataset.ce); const nm = prompt("কলামের নতুন নাম", cols[ci][1]); if(!nm || !nm.trim()) return; const nc = cols.map(c => c.slice()); nc[ci][1] = nm.trim(); await jbSaveCols(nc); });
+  b.querySelectorAll("[data-cd]").forEach(x => x.onclick = async (e) => { e.stopPropagation(); const ci = Number(x.dataset.cd); if(cols.length <= 1) return; if(!confirm("কলাম '" + cols[ci][1] + "' মুছে যাবে, ঠিক আছে?")) return; const nc = cols.slice(); nc.splice(ci, 1); await jbSaveCols(nc); });
+  b.querySelectorAll("th[data-jc]").forEach(h => h.addEventListener("click", (e) => { if(e.target.tagName==='BUTTON') return; jbColSel = h.dataset.jc; jbPaint(b); }));
   const jbt = document.getElementById("jbt");
   if(jbt) jbt.onchange = async () => { await setDoc(doc(db,"settings","jb"), {title: jbt.value.trim()}); };
 }
@@ -628,6 +647,7 @@ function renderRS(){
     const rowsData = all.map(k => rsData[k]);
     rowsData.splice(idx, 0, {line: rsFilter || ""});
     for(let k=0;k<rowsData.length;k++){ await setDoc(doc(db,"rs","r"+(k+1)), rowsData[k]); }
+    for(const oid of all){ if(Number(oid.slice(1)) > rowsData.length) await deleteDoc(doc(db,"rs",oid)); }
   };
   b.querySelectorAll("[data-rup]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); if(!confirm("এই সারির উপরে একটা খালি সারি যোগ হবে, ঠিক আছে?")) return; await insertRs(btn.dataset.rup, false); });
   b.querySelectorAll("[data-rdn]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); if(!confirm("এই সারির নিচে একটা খালি সারি যোগ হবে, ঠিক আছে?")) return; await insertRs(btn.dataset.rdn, true); });
