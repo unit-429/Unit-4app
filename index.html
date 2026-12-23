@@ -21,7 +21,7 @@ body{margin:0;background:#f1f5f9}
 .top h1{margin:0;font-size:38px;letter-spacing:6px;font-weight:900;background:linear-gradient(180deg,#fff7d6,#fbbf24 55%,#d97706);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 3px 4px #0006);position:relative;z-index:1}
 .top p{margin:6px 0 0;font-size:14px;letter-spacing:2px;color:#e0f2fe;position:relative;z-index:1}
 .box{padding:14px;max-width:520px;margin:auto}
-@media(min-width:900px){.box{max-width:1400px} .card button,.card select,.card input{max-width:520px;display:block} .tabs{max-width:900px} .tabs button{font-size:17px}}
+@media(min-width:900px){.box{max-width:1400px} .card button,.card select,.card input,.card textarea{max-width:100%} .tabs{max-width:900px;margin-left:auto;margin-right:auto} #app>.card:first-child{max-width:520px;margin-left:auto;margin-right:auto} #body>.card{max-width:640px;margin-left:auto;margin-right:auto} #body>div[style*="grid-template-columns"]{max-width:900px;margin-left:auto;margin-right:auto} .tabs button{font-size:17px}}
 .card{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 4px #0002}
 button,select,input,textarea{width:100%;font-size:18px;padding:14px;margin-top:8px;border-radius:10px;border:1px solid #94a3b8}
 button{background:#0f766e;color:#fff;border:0;font-weight:bold}
@@ -131,7 +131,7 @@ let rsSel = null;
 function render(){
   if(!me){ return renderLogin(); }
   app.innerHTML = `
-    <div class="card"><b>${esc(me.name)}</b> <span class="small">(${esc(me.role)})</span>
+    <div class="card"><b>${esc(me.name)}</b> <span class="small">(${esc(rl(me.role))})</span>
     <button class="grey" id="out">বের হন</button><button class="grey" id="menu">⋮ সেটিংস</button></div>
     <div class="tabs">
       <button id="t1" class="${tab==='tasks'?'':'grey'}">টাস্ক</button>
@@ -153,6 +153,7 @@ function render(){
   const t4 = document.getElementById("t4"); if(t4) t4.onclick = () => { tab='ppl'; render(); };
   if(tab==='tasks') renderTasks(); else if(tab==='prob') renderProblems(); else if(tab==='ppl') renderPeople(); else if(tab==='set') renderSettings(); else if(tab==='hm') renderHM(); else if(tab==='rs') renderRS(); else renderRecords();
 }
+function rl(r){ return r === "মালিক" ? "Owner" : r; }
 function isOwner(){ return me && (me.role==="মালিক" || me.admin); }
 function canSeeAll(){ return isOwner(); }
 
@@ -173,13 +174,13 @@ function renderForgot(){
     if(np.length < 4){ m.textContent = "নতুন পিন কমপক্ষে ৪ সংখ্যার দিন"; return; }
     if(await sha(w) !== recHash){ m.textContent = "উদ্ধার শব্দ মেলেনি"; return; }
     const owner = people.find(x => x.role === "মালিক");
-    if(!owner){ m.textContent = "মালিকের অ্যাকাউন্ট পাওয়া যায়নি"; return; }
+    if(!owner){ m.textContent = "Owner অ্যাকাউন্ট পাওয়া যায়নি"; return; }
     await setDoc(doc(db,"people",owner.id), {...owner, pin:np});
     m.textContent = "✅ পিন বদলেছে। এবার নতুন পিন দিয়ে ঢুকুন";
   };
 }
 function renderLogin(){
-  const opts = people.filter(p => !loginQ || (p.name||"").toLowerCase().includes(loginQ.toLowerCase()) || (p.role||"").toLowerCase().includes(loginQ.toLowerCase())).map(p => `<option value="${p.id}">${esc(p.name)} (${esc(p.role)})</option>`).join("");
+  const opts = people.filter(p => !loginQ || (p.name||"").toLowerCase().includes(loginQ.toLowerCase()) || (p.role||"").toLowerCase().includes(loginQ.toLowerCase())).map(p => `<option value="${p.id}">${esc(p.name)} (${esc(rl(p.role))})</option>`).join("");
   app.innerHTML = `
     <div class="card"><b>ঢুকুন</b>
       <input id="lq" placeholder="🔍 নামের প্রথম কয়েকটা অক্ষর লিখুন" value="${esc(loginQ)}">
@@ -195,7 +196,7 @@ function renderLogin(){
     const keep = loginQ;
     const sel = document.getElementById("who");
     const list = people.filter(p => !keep || (p.name||"").toLowerCase().includes(keep.toLowerCase()) || (p.role||"").toLowerCase().includes(keep.toLowerCase()));
-    sel.innerHTML = '<option value="">আপনার নাম বেছে নিন (' + list.length + ')</option>' + list.map(p => '<option value="' + p.id + '">' + esc(p.name) + ' (' + esc(p.role) + ')</option>').join("");
+    sel.innerHTML = '<option value="">আপনার নাম বেছে নিন (' + list.length + ')</option>' + list.map(p => '<option value="' + p.id + '">' + esc(p.name) + ' (' + esc(rl(p.role)) + ')</option>').join("");
     if(list.length === 1) sel.value = list[0].id;
   };
   document.getElementById("forgot").onclick = () => renderForgot();
@@ -340,7 +341,7 @@ function renderSettings(){
     <input id="npn" type="password" inputmode="numeric" placeholder="নতুন পিন (৪ সংখ্যা)">
     <button id="pc">পিন বদলান</button></div>`;
   if(isOwner()){
-    html += `<div class="card"><b>নতুন কর্মী যোগ করুন (শুধু মালিক)</b>
+    html += `<div class="card"><b>নতুন কর্মী যোগ করুন (শুধু Owner)</b>
       <input id="nn" placeholder="নাম">
       <select id="nr">${allRoles().map(r=>`<option>${r}</option>`).join("")}</select>
       <input id="np" inputmode="numeric" placeholder="তার পিন (৪ সংখ্যা)">
@@ -395,11 +396,11 @@ function renderHM(){
   }
   let titleHtml = ""; if(hmPages[hmCur]){ titleHtml = isOwner() ? `<input id="hptitle" value="${esc(hmPages[hmCur].title||'')}" placeholder="✏ পেজের হেডলাইন লিখুন" style="font-weight:bold">` : (hmPages[hmCur].title ? `<div style="font-weight:bold;font-size:18px;margin-top:8px">${esc(hmPages[hmCur].title)}</div>` : ''); }
   pbar += `</div>`;
-  let html = pbar + `<div class="card"><b>H&M শিপমেন্ট ট্র্যাকিং</b><div class="small">ডানে-বাঁয়ে সরিয়ে দেখুন। টিক দেবেন ফিনিশিং ইনচার্জ ও ফিনিশিং ম্যানেজার। অর্ডার, স্টাইল ও কোয়ান্টিটি শুধু মালিক লিখবেন।</div><button id="hmprint" class="grey">⬇ ডাউনলোড / প্রিন্ট</button>${titleHtml}</div>`;
+  let html = pbar + `<div class="card"><b>H&M শিপমেন্ট ট্র্যাকিং</b><div class="small">ডানে-বাঁয়ে সরিয়ে দেখুন। টিক দেবেন ফিনিশিং ইনচার্জ ও ফিনিশিং ম্যানেজার। অর্ডার, স্টাইল ও কোয়ান্টিটি শুধু Owner লিখবেন।</div><button id="hmprint" class="grey">⬇ ডাউনলোড / প্রিন্ট</button>${titleHtml}</div>`;
   html += `<div style="overflow-x:auto;background:#fff;border-radius:10px"><table style="border-collapse:collapse;min-width:900px"><thead><tr>
     <th style="${th}">সিরিয়াল</th><th style="${th}">অর্ডার নম্বর</th><th style="${th}">স্টাইল</th><th style="${th}">অর্ডার কোয়ান্টিটি</th>
     ${HM_CHECKS.map(c => `<th style="${th}">${c[1]}</th>`).join("")}
-    <th style="${th}">মালিকের রিমার্কস</th><th style="${th}">ফিনিশিং ম্যানেজারের রিমার্কস</th><th style="${th}">ফিনিশিং ইনচার্জের রিমার্কস</th><th style="${th}">সবার রিমার্কস</th></tr></thead><tbody>`;
+    <th style="${th}">Owner রিমার্কস</th><th style="${th}">ফিনিশিং ম্যানেজারের রিমার্কস</th><th style="${th}">ফিনিশিং ইনচার্জের রিমার্কস</th><th style="${th}">সবার রিমার্কস</th></tr></thead><tbody>`;
   for(let i=1;i<=40;i++){
     const r = ship[hmKey(i)] || {};
     const rem = (f, who, can) => can ? `<input data-f="${f}" data-i="${i}" value="${esc(r[f]||"")}" placeholder="${who}" style="width:160px;margin:0;padding:6px;font-size:14px">` : (r[f] ? `<div style="font-size:13px;text-align:left"><b>${who}:</b> ${esc(r[f])}</div>` : "");
@@ -408,7 +409,7 @@ function renderHM(){
     const bgc = (hmSel===i) ? "background:"+ROWCOL+";" : "";
     html += `<tr data-hrow="${i}" style="${bgc}"><td style="${td}"><b>${i}</b>${isOwner()?`<div style="display:flex;gap:2px;justify-content:center;margin-top:4px"><button data-hup="${i}" style="margin:0;padding:3px 6px;font-size:12px;width:auto">⬆+</button><button data-hdn="${i}" style="margin:0;padding:3px 6px;font-size:12px;width:auto">⬇+</button><button class="red" data-hdel="${i}" style="margin:0;padding:3px 6px;font-size:12px;width:auto">🗑</button></div>`:''}</td><td style="${td}">${fld("order",110)}</td><td style="${td}">${fld("style",110)}</td><td style="${td}">${fld("qty",100)}</td>
       ${HM_CHECKS.map(c => `<td style="${td}"><input type="checkbox" style="width:26px;height:26px;margin:0" data-c="${c[0]}" data-i="${i}" ${r[c[0]]?'checked':''} ${canTick?'':'disabled'}></td>`).join("")}
-      <td style="${td}">${rem("rOwner","মালিক",isOwner())}</td><td style="${td}">${rem("rMgr","ফিনিশিং ম্যানেজার",me.role==="ফিনিশিং ম্যানেজার")}</td><td style="${td}">${rem("rInc","ফিনিশিং ইনচার্জ",me.role==="ফিনিশিং ইনচার্জ")}</td><td style="${td}"><div style="font-size:13px;text-align:left;white-space:pre-wrap">${esc(r.rAll||"")}</div><input data-all="${i}" placeholder="আপনার রিমার্কস লিখুন" style="width:170px;margin:4px 0 0;padding:6px;font-size:14px"></td></tr>`;
+      <td style="${td}">${rem("rOwner","Owner",isOwner())}</td><td style="${td}">${rem("rMgr","ফিনিশিং ম্যানেজার",me.role==="ফিনিশিং ম্যানেজার")}</td><td style="${td}">${rem("rInc","ফিনিশিং ইনচার্জ",me.role==="ফিনিশিং ইনচার্জ")}</td><td style="${td}"><div style="font-size:13px;text-align:left;white-space:pre-wrap">${esc(r.rAll||"")}</div><input data-all="${i}" placeholder="আপনার রিমার্কস লিখুন" style="width:170px;margin:4px 0 0;padding:6px;font-size:14px"></td></tr>`;
   }
   html += `</tbody></table></div>`;
   b.innerHTML = html;
@@ -417,7 +418,7 @@ function renderHM(){
     const rows = [];
     for(let i=1;i<=40;i++){ const r = ship[hmKey(i)] || {}; if(!(r.order||r.style||r.qty||r.ready||r.qc||r.done||r.short||r.label||r.rOwner||r.rMgr||r.rInc)) continue;
       const k = (v) => v ? "✔" : "";
-      rows.push("<tr><td>"+i+"</td><td>"+esc(r.order)+"</td><td>"+esc(r.style)+"</td><td>"+esc(r.qty)+"</td><td>"+k(r.ready)+"</td><td>"+k(r.qc)+"</td><td>"+k(r.done)+"</td><td>"+k(r.short)+"</td><td>"+k(r.label)+"</td><td>"+(r.rOwner?"মালিক: "+esc(r.rOwner)+"<br>":"")+(r.rMgr?"ফিনিশিং ম্যানেজার: "+esc(r.rMgr)+"<br>":"")+(r.rInc?"ফিনিশিং ইনচার্জ: "+esc(r.rInc):"")+"</td></tr>");
+      rows.push("<tr><td>"+i+"</td><td>"+esc(r.order)+"</td><td>"+esc(r.style)+"</td><td>"+esc(r.qty)+"</td><td>"+k(r.ready)+"</td><td>"+k(r.qc)+"</td><td>"+k(r.done)+"</td><td>"+k(r.short)+"</td><td>"+k(r.label)+"</td><td>"+(r.rOwner?"Owner: "+esc(r.rOwner)+"<br>":"")+(r.rMgr?"ফিনিশিং ম্যানেজার: "+esc(r.rMgr)+"<br>":"")+(r.rInc?"ফিনিশিং ইনচার্জ: "+esc(r.rInc):"")+"</td></tr>");
     }
     const w = window.open("","_blank");
     if(!w){ alert("পপআপ আটকে গেছে, ব্রাউজারে অনুমতি দিন"); return; }
@@ -458,7 +459,7 @@ function renderHM(){
   b.querySelectorAll("[data-all]").forEach(el => el.onchange = async () => {
     const v = el.value.trim(); if(!v) return;
     const i = el.dataset.all; const r = ship[hmKey(i)] || {};
-    const line = v + " — " + me.name + " (" + me.role + "), " + today();
+    const line = v + " — " + me.name + " (" + rl(me.role) + "), " + today();
     await setDoc(doc(db,"hm",hmKey(i)), {...r, rAll: (r.rAll ? r.rAll + "\n" : "") + line});
     el.value = "";
   });
@@ -580,7 +581,7 @@ function renderPeople(){
   if(!isOwner()){ b.innerHTML = ""; return; }
   let html = `<div class="card"><b>টিমের সদস্য (${people.length})</b></div>`;
   people.forEach(p => {
-    html += `<div class="card"><b>${esc(p.name)}</b> <span class="small">(${esc(p.role)})</span>
+    html += `<div class="card"><b>${esc(p.name)}</b> <span class="small">(${esc(rl(p.role))})</span>
       ${p.id===me.id?'':`<button class="red" data-rm="${p.id}">চাকরি ছেড়েছে, মুছুন</button>`}</div>`;
   });
   b.innerHTML = html;
