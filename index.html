@@ -33,6 +33,9 @@ button.grey{background:#64748b}
 .tabs button{margin:0;font-size:16px;padding:12px 4px}
 .small{font-size:13px;color:#475569}
 input[type=checkbox]{accent-color:#dc2626}
+#app>.card:first-child{position:relative}
+#dmenu{position:absolute;right:8px;top:100%;z-index:60;background:#fff;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 10px 28px #0005;padding:6px;min-width:230px;margin-top:4px;max-height:75vh;overflow:auto}
+#dmenu button{display:block;width:100%;text-align:left;margin:3px 0;padding:12px 14px;font-size:17px}
 button[data-rup],button[data-rdn],button[data-rdel],button[data-hup],button[data-hdn],button[data-hdel]{padding:6px 9px !important;font-size:15px !important;min-width:34px}
 @media(min-width:900px){div[style*="overflow-x:auto"]{max-height:72vh;overflow:auto !important} thead th{position:sticky;top:0;z-index:5}}
 </style>
@@ -127,21 +130,29 @@ function hmPrefix(p){ return p==="p1" ? "" : p+"_"; }
 function hmKey(i){ return hmCur==="p1" ? "s"+i : hmCur+"_s"+i; }
 function hmActive(){ return Object.keys(hmPages).filter(k => !hmPages[k].archived).sort((a,b)=>(hmPages[a].at||0)-(hmPages[b].at||0)); }
 let rsSel = null;
+let menuOpen = false;
+document.addEventListener("click", (e) => { if(!menuOpen) return; const m = document.getElementById("dmenu"); if(m && !m.contains(e.target)){ menuOpen = false; m.classList.add("hide"); } });
 
 function render(){
   if(!me){ return renderLogin(); }
   app.innerHTML = `
     <div class="card"><b>${esc(me.name)}</b> <span class="small">(${esc(rl(me.role))})</span>
-    <button class="grey" id="out">বের হন</button><button class="grey" id="menu">⋮ সেটিংস</button></div>
-    <div class="tabs">
+    <button id="dots" style="float:right;width:auto;margin:0;padding:4px 14px;font-size:28px;line-height:1.1">⋮${unseen>0?` <span style="background:#dc2626;color:#fff;border-radius:10px;padding:1px 7px;font-size:13px;vertical-align:middle">${unseen}</span>`:''}</button>
+    <div id="dmenu" class="${menuOpen?'':'hide'}">
+      <button class="red" id="out">🚪 বের হন</button>
+      <button id="menu" class="${tab==='set'?'':'grey'}">⚙ সেটিংস</button>
       <button id="t1" class="${tab==='tasks'?'':'grey'}">টাস্ক</button>
       <button id="t2" class="${tab==='prob'?'':'grey'}">সমস্যা${unseen>0?` <span style="background:#dc2626;color:#fff;border-radius:10px;padding:1px 7px">${unseen}</span>`:''}</button>
       <button id="t5" class="${tab==='hm'?'':'grey'}">H&M</button>
       <button id="t6" class="${tab==='rs'?'':'grey'}">রানিং স্টাইল</button>
       ${canSeeAll()?`<button id="t3" class="${tab==='rec'?'':'grey'}">হিসাব</button><button id="t4" class="${tab==='ppl'?'':'grey'}">টিম</button>`:''}
     </div>
+    </div>
     <div id="body"></div>`;
-  document.getElementById("out").onclick = () => { localStorage.removeItem("u4me"); me=null; render(); };
+  document.getElementById("out").onclick = () => { localStorage.removeItem("u4me"); me=null; menuOpen=false; render(); };
+  const dots = document.getElementById("dots"), dmn = document.getElementById("dmenu");
+  dots.onclick = (e) => { e.stopPropagation(); menuOpen = !menuOpen; dmn.classList.toggle("hide", !menuOpen); };
+  dmn.addEventListener("click", () => { menuOpen = false; }, true);
   document.getElementById("menu").onclick = () => { tab='set'; render(); };
   document.getElementById("t1").onclick = () => { tab='tasks'; render(); };
   document.getElementById("t2").onclick = () => { tab='prob'; unseen = 0; render(); };
