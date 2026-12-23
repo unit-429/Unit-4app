@@ -32,6 +32,7 @@ button.grey{background:#64748b}
 .tabs{display:flex;gap:6px}
 .tabs button{margin:0;font-size:16px;padding:12px 4px}
 .small{font-size:13px;color:#475569}
+@media(min-width:900px){div[style*="overflow-x:auto"]{max-height:72vh;overflow:auto !important} thead th{position:sticky;top:0;z-index:5}}
 </style>
 </head>
 <body>
@@ -390,9 +391,9 @@ function renderHM(){
   if(hmArch){
     pbar += `<div style="margin-top:10px">` + (arch.length ? arch.map(k => `<button data-hpg="${k}" class="${hmCur===k?'':'grey'}" style="width:auto;margin:4px 6px 0 0;padding:8px 12px;font-size:14px">${esc(pageTitle(k))}</button>`).join("") : `<span class="small">স্টোরেজে এখনো কিছু নেই</span>`) + `</div>`;
   }
-  if(hmPages[hmCur]){ pbar += isOwner() ? `<input id="hptitle" value="${esc(hmPages[hmCur].title||'')}" placeholder="✏ পেজের হেডলাইন লিখুন" style="font-weight:bold">` : (hmPages[hmCur].title ? `<div style="font-weight:bold;font-size:18px;margin-top:8px">${esc(hmPages[hmCur].title)}</div>` : ''); }
+  let titleHtml = ""; if(hmPages[hmCur]){ titleHtml = isOwner() ? `<input id="hptitle" value="${esc(hmPages[hmCur].title||'')}" placeholder="✏ পেজের হেডলাইন লিখুন" style="font-weight:bold">` : (hmPages[hmCur].title ? `<div style="font-weight:bold;font-size:18px;margin-top:8px">${esc(hmPages[hmCur].title)}</div>` : ''); }
   pbar += `</div>`;
-  let html = pbar + `<div class="card"><b>H&M শিপমেন্ট ট্র্যাকিং</b><div class="small">ডানে-বাঁয়ে সরিয়ে দেখুন। টিক দেবেন ফিনিশিং ইনচার্জ ও ফিনিশিং ম্যানেজার। অর্ডার, স্টাইল ও কোয়ান্টিটি শুধু মালিক লিখবেন।</div><button id="hmprint" class="grey">⬇ ডাউনলোড / প্রিন্ট</button></div>`;
+  let html = pbar + `<div class="card"><b>H&M শিপমেন্ট ট্র্যাকিং</b><div class="small">ডানে-বাঁয়ে সরিয়ে দেখুন। টিক দেবেন ফিনিশিং ইনচার্জ ও ফিনিশিং ম্যানেজার। অর্ডার, স্টাইল ও কোয়ান্টিটি শুধু মালিক লিখবেন।</div><button id="hmprint" class="grey">⬇ ডাউনলোড / প্রিন্ট</button>${titleHtml}</div>`;
   html += `<div style="overflow-x:auto;background:#fff;border-radius:10px"><table style="border-collapse:collapse;min-width:900px"><thead><tr>
     <th style="${th}">সিরিয়াল</th><th style="${th}">অর্ডার নম্বর</th><th style="${th}">স্টাইল</th><th style="${th}">অর্ডার কোয়ান্টিটি</th>
     ${HM_CHECKS.map(c => `<th style="${th}">${c[1]}</th>`).join("")}
