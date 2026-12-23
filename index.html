@@ -111,7 +111,7 @@ let rsFilter = "";
 const RS_COLS = [["line","লাইন নম্বর"],["buyer","বায়ার"],["job","জব নম্বর"],["order","অর্ডার নম্বর"],["style","স্টাইল"],["color","কালার"],["qty","অর্ডার কোয়ান্টিটি"],["pin","প্রিভিয়াস ইনপুট"],["tin","টুডে ইনপুট"],["totin","টোটাল ইনপুট"],["pout","প্রিভিয়াস আউটপুট"],["tout","টুডে আউটপুট"],["totout","টোটাল আউটপুট"],["bal","ইনপুট টু আউটপুট ব্যালেন্স"],["rej","রিজেক্ট"],["punch","পাঞ্চ ব্যালেন্স"]];
 const RS_EDIT_ROLES = ["রিপোর্টার","ইনপুট সুপারভাইজার"];
 const FIN_ROLES = ["ফিনিশিং ইনচার্জ","ফিনিশিং ম্যানেজার"];
-const HM_CHECKS = [["ready","ইন্সপেকশনের জন্য রেডি"],["qc","কিউএর কাছে দেওয়া আছে"],["done","ইন্সপেকশন ডান"],["short","ইনপুট শর্ট"],["label","লেবেল লাগাতে হবে"]];
+const HM_CHECKS = [["ready","ইন্সপেকশনের জন্য রেডি"],["qc","কিউএর কাছে দেওয়া আছে"],["running","ইন্সপেকশন রানিং"],["done","ইন্সপেকশন ডান"],["short","ইনপুট শর্ট"],["label","লেবেল লাগাতে হবে"]];
 let viewDate = today();
 let viewMonth = today().slice(0,7);
 let staffQ = "";
@@ -416,13 +416,13 @@ function renderHM(){
   const hp = document.getElementById("hmprint");
   if(hp) hp.onclick = () => {
     const rows = [];
-    for(let i=1;i<=40;i++){ const r = ship[hmKey(i)] || {}; if(!(r.order||r.style||r.qty||r.ready||r.qc||r.done||r.short||r.label||r.rOwner||r.rMgr||r.rInc)) continue;
+    for(let i=1;i<=40;i++){ const r = ship[hmKey(i)] || {}; if(!(r.order||r.style||r.qty||r.ready||r.qc||r.running||r.done||r.short||r.label||r.rOwner||r.rMgr||r.rInc)) continue;
       const k = (v) => v ? "✔" : "";
-      rows.push("<tr><td>"+i+"</td><td>"+esc(r.order)+"</td><td>"+esc(r.style)+"</td><td>"+esc(r.qty)+"</td><td>"+k(r.ready)+"</td><td>"+k(r.qc)+"</td><td>"+k(r.done)+"</td><td>"+k(r.short)+"</td><td>"+k(r.label)+"</td><td>"+(r.rOwner?"Owner: "+esc(r.rOwner)+"<br>":"")+(r.rMgr?"ফিনিশিং ম্যানেজার: "+esc(r.rMgr)+"<br>":"")+(r.rInc?"ফিনিশিং ইনচার্জ: "+esc(r.rInc):"")+"</td></tr>");
+      rows.push("<tr><td>"+i+"</td><td>"+esc(r.order)+"</td><td>"+esc(r.style)+"</td><td>"+esc(r.qty)+"</td><td>"+k(r.ready)+"</td><td>"+k(r.qc)+"</td><td>"+k(r.running)+"</td><td>"+k(r.done)+"</td><td>"+k(r.short)+"</td><td>"+k(r.label)+"</td><td>"+(r.rOwner?"Owner: "+esc(r.rOwner)+"<br>":"")+(r.rMgr?"ফিনিশিং ম্যানেজার: "+esc(r.rMgr)+"<br>":"")+(r.rInc?"ফিনিশিং ইনচার্জ: "+esc(r.rInc):"")+"</td></tr>");
     }
     const w = window.open("","_blank");
     if(!w){ alert("পপআপ আটকে গেছে, ব্রাউজারে অনুমতি দিন"); return; }
-    w.document.write("<html><head><meta charset='UTF-8'><title>H&M শিপমেন্ট "+today()+"</title><style>body{font-family:sans-serif}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #333;padding:4px;text-align:center}th{background:#ddd}</style></head><body><h3>UNIT-4 — H&M শিপমেন্ট ট্র্যাকিং — "+today()+"</h3><table><tr><th>সিরিয়াল</th><th>অর্ডার</th><th>স্টাইল</th><th>কোয়ান্টিটি</th><th>ইন্সপেকশনের জন্য রেডি</th><th>কিউএর কাছে</th><th>ইন্সপেকশন ডান</th><th>ইনপুট শর্ট</th><th>লেবেল</th><th>রিমার্কস</th></tr>"+rows.join("")+"</table><script>setTimeout(function(){window.print()},400)<\/script></body></html>");
+    w.document.write("<html><head><meta charset='UTF-8'><title>H&M শিপমেন্ট "+today()+"</title><style>body{font-family:sans-serif}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #333;padding:4px;text-align:center}th{background:#ddd}</style></head><body><h3>UNIT-4 — H&M শিপমেন্ট ট্র্যাকিং — "+today()+"</h3><table><tr><th>সিরিয়াল</th><th>অর্ডার</th><th>স্টাইল</th><th>কোয়ান্টিটি</th><th>ইন্সপেকশনের জন্য রেডি</th><th>কিউএর কাছে</th><th>ইন্সপেকশন রানিং</th><th>ইন্সপেকশন ডান</th><th>ইনপুট শর্ট</th><th>লেবেল</th><th>রিমার্কস</th></tr>"+rows.join("")+"</table><script>setTimeout(function(){window.print()},400)<\/script></body></html>");
     w.document.close();
   };
   b.querySelectorAll("[data-c]").forEach(el => el.onchange = async () => {
