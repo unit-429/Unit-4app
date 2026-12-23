@@ -98,6 +98,9 @@ const HM_CHECKS = [["ready","ইন্সপেকশনের জন্য র�
 let viewDate = today();
 let viewMonth = today().slice(0,7);
 let staffQ = "";
+const ROWCOL = "#fde68a";
+let hmSel = null;
+let rsSel = null;
 
 function render(){
   if(!me){ return renderLogin(); }
@@ -248,7 +251,7 @@ function renderProblems(){
       ${p.text?`<div style="font-size:13px">${esc(p.text)}</div>`:''}
       <div style="font-size:24px;font-weight:bold" data-start="${p.at||Date.now()}">00:00</div>
       <div style="font-size:12px">${esc(p.by)}</div>
-      ${p.byId===me.id?`<button data-solved="${p.id}" style="background:#0006;font-size:15px;padding:8px">সমাধান হয়েছে ✔</button>`:''}
+      ${(p.byId===me.id || isOwner())?`<button data-solved="${p.id}" style="background:#0006;font-size:15px;padding:8px">সমাধান হয়েছে ✔</button>`:''}
     </div>`;
   });
   html += `</div>`;
@@ -339,7 +342,8 @@ function renderHM(){
     const rem = (f, who, can) => can ? `<input data-f="${f}" data-i="${i}" value="${esc(r[f]||"")}" placeholder="${who}" style="width:160px;margin:0;padding:6px;font-size:14px">` : (r[f] ? `<div style="font-size:13px;text-align:left"><b>${who}:</b> ${esc(r[f])}</div>` : "");
     const canTick = FIN_ROLES.includes(me.role);
     const fld = (f, w) => (isOwner()) ? `<input data-f="${f}" data-i="${i}" value="${esc(r[f]||"")}" style="width:${w}px;margin:0;padding:6px;font-size:14px">` : esc(r[f]||"");
-    html += `<tr><td style="${td}"><b>${i}</b></td><td style="${td}">${fld("order",110)}</td><td style="${td}">${fld("style",110)}</td><td style="${td}">${fld("qty",100)}</td>
+    const bgc = (hmSel===i) ? "background:"+ROWCOL+";" : "";
+    html += `<tr data-hrow="${i}" style="${bgc}"><td style="${td}"><b>${i}</b>${isOwner()?`<div style="display:flex;gap:2px;justify-content:center;margin-top:4px"><button data-hup="${i}" style="margin:0;padding:3px 6px;font-size:12px;width:auto">⬆+</button><button data-hdn="${i}" style="margin:0;padding:3px 6px;font-size:12px;width:auto">⬇+</button><button class="red" data-hdel="${i}" style="margin:0;padding:3px 6px;font-size:12px;width:auto">🗑</button></div>`:''}</td><td style="${td}">${fld("order",110)}</td><td style="${td}">${fld("style",110)}</td><td style="${td}">${fld("qty",100)}</td>
       ${HM_CHECKS.map(c => `<td style="${td}"><input type="checkbox" style="width:26px;height:26px;margin:0" data-c="${c[0]}" data-i="${i}" ${r[c[0]]?'checked':''} ${canTick?'':'disabled'}></td>`).join("")}
       <td style="${td}">${rem("rOwner","মালিক",isOwner())}</td><td style="${td}">${rem("rMgr","ফিনিশিং ম্যানেজার",me.role==="ফিনিশিং ম্যানেজার")}</td><td style="${td}">${rem("rInc","ফিনিশিং ইনচার্জ",me.role==="ফিনিশিং ইনচার্জ")}</td><td style="${td}"><div style="font-size:13px;text-align:left;white-space:pre-wrap">${esc(r.rAll||"")}</div><input data-all="${i}" placeholder="আপনার রিমার্কস লিখুন" style="width:170px;margin:4px 0 0;padding:6px;font-size:14px"></td></tr>`;
   }
@@ -361,6 +365,14 @@ function renderHM(){
     const i = el.dataset.i; const r = ship["s"+i] || {};
     await setDoc(doc(db,"hm","s"+i), {...r, [el.dataset.c]: el.checked});
   });
+  const shiftHM = async (at) => {
+    for(let k=40;k>at;k--){ const src = ship["s"+(k-1)]; if(src){ await setDoc(doc(db,"hm","s"+k), src); } else { await deleteDoc(doc(db,"hm","s"+k)); } }
+    await deleteDoc(doc(db,"hm","s"+at));
+  };
+  b.querySelectorAll("[data-hrow]").forEach(tr => tr.onclick = (e) => { if(e.target.tagName==='BUTTON') return; const i = Number(tr.dataset.hrow); hmSel = (hmSel===i) ? null : i; b.querySelectorAll("[data-hrow]").forEach(x => { x.style.background = (Number(x.dataset.hrow)===hmSel) ? ROWCOL : ""; }); });
+  b.querySelectorAll("[data-hup]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); if(!confirm("এই সারির উপরে একটা খালি সারি যোগ হবে। নিচের সারিগুলো এক ঘর নামবে, ঠিক আছে?")) return; await shiftHM(Number(btn.dataset.hup)); });
+  b.querySelectorAll("[data-hdn]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); if(!confirm("এই সারির নিচে একটা খালি সারি যোগ হবে। নিচের সারিগুলো এক ঘর নামবে, ঠিক আছে?")) return; await shiftHM(Number(btn.dataset.hdn)+1); });
+  b.querySelectorAll("[data-hdel]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); const at = Number(btn.dataset.hdel); if(!confirm("সারি " + at + " মুছে যাবে। নিচের সারিগুলো এক ঘর উপরে উঠবে, ঠিক আছে?")) return; for(let k=at;k<40;k++){ const src = ship["s"+(k+1)]; if(src){ await setDoc(doc(db,"hm","s"+k), src); } else { await deleteDoc(doc(db,"hm","s"+k)); } } await deleteDoc(doc(db,"hm","s40")); });
   b.querySelectorAll("[data-all]").forEach(el => el.onchange = async () => {
     const v = el.value.trim(); if(!v) return;
     const i = el.dataset.all; const r = ship["s"+i] || {};
@@ -416,7 +428,7 @@ function renderRS(){
   html += `<div style="overflow-x:auto;background:#fff;border-radius:10px"><table style="border-collapse:collapse;min-width:1700px"><thead><tr><th style="${th}">সিরিয়াল</th>${RS_COLS.map((c,ci)=>`<th style="${th}">${c[1]}<br><span style="font-weight:normal;font-size:11px">(${colName(ci)})</span></th>`).join("")}${canEdit?`<th style="${th}"></th>`:''}</tr></thead><tbody>`;
   shown.forEach((id, n) => {
     const r = rsData[id];
-    html += `<tr><td style="${td}"><b>${n+1}</b></td>${RS_COLS.map(c => `<td style="${td}">${canEdit?`<input data-rf="${c[0]}" data-rid="${id}" value="${esc(String(r[c[0]]||"").startsWith("=") ? calc[id][c[0]] : (r[c[0]]||""))}" data-raw="${esc(r[c[0]]||"")}" style="width:105px;margin:0;padding:6px;font-size:14px">`:esc(r[c[0]]||"")}</td>`).join("")}${canEdit?`<td style="${td}"><button class="red" data-rdel="${id}" style="margin:0;padding:8px 12px;font-size:15px;width:auto">🗑 মুছুন</button></td>`:''}</tr>`;
+    html += `<tr data-rrow="${id}" style="${rsSel===id?'background:'+ROWCOL:''}"><td style="${td}"><b>${n+1}</b>${canEdit?`<div style="display:flex;gap:2px;justify-content:center;margin-top:4px"><button data-rup="${id}" style="margin:0;padding:3px 6px;font-size:12px;width:auto">⬆+</button><button data-rdn="${id}" style="margin:0;padding:3px 6px;font-size:12px;width:auto">⬇+</button></div>`:''}</td>${RS_COLS.map(c => `<td style="${td}">${canEdit?`<input data-rf="${c[0]}" data-rid="${id}" value="${esc(String(r[c[0]]||"").startsWith("=") ? calc[id][c[0]] : (r[c[0]]||""))}" data-raw="${esc(r[c[0]]||"")}" style="width:105px;margin:0;padding:6px;font-size:14px">`:esc(r[c[0]]||"")}</td>`).join("")}${canEdit?`<td style="${td}"><button class="red" data-rdel="${id}" style="margin:0;padding:8px 12px;font-size:15px;width:auto">🗑 মুছুন</button></td>`:''}</tr>`;
   });
   html += `</tbody></table></div>`;
   if(!shown.length) html += `<div class="card small">কোনো সারি নেই</div>`;
@@ -448,6 +460,26 @@ function renderRS(){
     const id = el.dataset.rid; const r = rsData[id] || {};
     await setDoc(doc(db,"rs",id), {...r, [el.dataset.rf]: el.value.trim()});
   });
+  const rsShift = async (afterId) => {
+    const all = Object.keys(rsData).sort((a,b)=>Number(a.slice(1))-Number(b.slice(1)));
+    const pos = all.indexOf(afterId);
+    const last = Number(all[all.length-1].slice(1));
+    for(let k=all.length-1;k>pos;k--){ const nid = "r"+(Number(all[k].slice(1))+0); }
+    const moved = all.slice(pos+1);
+    for(let k=moved.length-1;k>=0;k--){ const oldId = moved[k]; const data = rsData[oldId]; const newId = "r"+(Number(oldId.slice(1))+1000000+k); await setDoc(doc(db,"rs",newId), data); await deleteDoc(doc(db,"rs",oldId)); }
+    const base = Number(afterId.slice(1));
+    const keep = Object.keys(rsData).filter(x => Number(x.slice(1)) > 1000000 - 1 + 0);
+  };
+  const insertRs = async (id, below) => {
+    const all = Object.keys(rsData).sort((a,b)=>Number(a.slice(1))-Number(b.slice(1)));
+    const idx = all.indexOf(id) + (below ? 1 : 0);
+    const rowsData = all.map(k => rsData[k]);
+    rowsData.splice(idx, 0, {line: rsFilter || ""});
+    for(let k=0;k<rowsData.length;k++){ await setDoc(doc(db,"rs","r"+(k+1)), rowsData[k]); }
+  };
+  b.querySelectorAll("[data-rup]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); if(!confirm("এই সারির উপরে একটা খালি সারি যোগ হবে, ঠিক আছে?")) return; await insertRs(btn.dataset.rup, false); });
+  b.querySelectorAll("[data-rdn]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); if(!confirm("এই সারির নিচে একটা খালি সারি যোগ হবে, ঠিক আছে?")) return; await insertRs(btn.dataset.rdn, true); });
+  b.querySelectorAll("[data-rrow]").forEach(tr => tr.onclick = (e) => { if(e.target.tagName==='BUTTON') return; const id = tr.dataset.rrow; rsSel = (rsSel===id) ? null : id; b.querySelectorAll("[data-rrow]").forEach(x => { x.style.background = (x.dataset.rrow===rsSel) ? ROWCOL : ""; }); });
   b.querySelectorAll("[data-rdel]").forEach(btn => btn.onclick = async () => {
     if(confirm("শুধু এই একটা সারি মুছে যাবে, ঠিক আছে?")) await deleteDoc(doc(db,"rs",btn.dataset.rdel));
   });
