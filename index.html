@@ -140,6 +140,7 @@ function render(){
     <button id="dots" style="float:right;width:auto;margin:0;padding:4px 14px;font-size:28px;line-height:1.1">⋮${unseen>0?` <span style="background:#dc2626;color:#fff;border-radius:10px;padding:1px 7px;font-size:13px;vertical-align:middle">${unseen}</span>`:''}</button>
     <div id="dmenu" class="${menuOpen?'':'hide'}">
       <button class="red" id="out">🚪 বের হন</button>
+      <button id="t0" class="${tab==='home'?'':'grey'}">🏠 হোম</button>
       <button id="menu" class="${tab==='set'?'':'grey'}">⚙ সেটিংস</button>
       <button id="t1" class="${tab==='tasks'?'':'grey'}">টাস্ক</button>
       <button id="t2" class="${tab==='prob'?'':'grey'}">সমস্যা${unseen>0?` <span style="background:#dc2626;color:#fff;border-radius:10px;padding:1px 7px">${unseen}</span>`:''}</button>
@@ -150,6 +151,7 @@ function render(){
     </div>
     <div id="body"></div>`;
   document.getElementById("out").onclick = () => { localStorage.removeItem("u4me"); me=null; menuOpen=false; render(); };
+  document.getElementById("t0").onclick = () => { tab='home'; render(); };
   const dots = document.getElementById("dots"), dmn = document.getElementById("dmenu");
   dots.onclick = (e) => { e.stopPropagation(); menuOpen = !menuOpen; dmn.classList.toggle("hide", !menuOpen); };
   dmn.addEventListener("click", () => { menuOpen = false; }, true);
@@ -162,7 +164,23 @@ function render(){
   document.getElementById("t6").onclick = () => { tab='rs'; render(); };
   const t3 = document.getElementById("t3"); if(t3) t3.onclick = () => { tab='rec'; render(); };
   const t4 = document.getElementById("t4"); if(t4) t4.onclick = () => { tab='ppl'; render(); };
-  if(tab==='tasks') renderTasks(); else if(tab==='prob') renderProblems(); else if(tab==='ppl') renderPeople(); else if(tab==='set') renderSettings(); else if(tab==='hm') renderHM(); else if(tab==='rs') renderRS(); else renderRecords();
+  if(tab==='home') renderHome(); else if(tab==='tasks') renderTasks(); else if(tab==='prob') renderProblems(); else if(tab==='ppl') renderPeople(); else if(tab==='set') renderSettings(); else if(tab==='hm') renderHM(); else if(tab==='rs') renderRS(); else renderRecords();
+}
+function renderHome(){
+  const b = document.getElementById("body");
+  const day = today();
+  const mine = isOwner() ? tasks : tasks.filter(t => t.to === me.role || (t.toIds && t.toIds.includes(me.id)));
+  const left = mine.filter(t => !records.find(r => r.id === t.id + "_" + me.id + "_" + day)).length;
+  b.innerHTML = `<div class="card"><b>স্বাগতম, ${esc(me.name)}</b>
+    <div class="small">${day}</div>
+    <button id="hgT">✅ আজকের টাস্ক বাকি: ${left}টা</button>
+    <button id="hgP" class="red">⚠ চলমান সমস্যা: ${problems.length}টা</button>
+    <button id="hgH" class="grey">H&M</button>
+    <button id="hgR" class="grey">রানিং স্টাইল</button></div>`;
+  document.getElementById("hgT").onclick = () => { tab='tasks'; render(); };
+  document.getElementById("hgP").onclick = () => { tab='prob'; unseen = 0; render(); };
+  document.getElementById("hgH").onclick = () => { tab='hm'; render(); };
+  document.getElementById("hgR").onclick = () => { tab='rs'; render(); };
 }
 function rl(r){ return r === "মালিক" ? "Owner" : r; }
 function isOwner(){ return me && (me.role==="মালিক" || me.admin); }
