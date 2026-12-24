@@ -259,12 +259,12 @@ const PB_TARGET_ROLES = ["APM","ইনচার্জ"];
 function pbCanTarget(){ return isOwner() || PB_TARGET_ROLES.includes(me.role); }
 function pbSlotNow(){ const n = new Date(); let h = n.getHours() + n.getMinutes()/60; if(h < 6) h += 24; let k = 0; PB_SLOTS.forEach((x,i) => { if(h >= x[0]) k = i; }); return k; }
 function pbColor(v, t){ t = Number(t); v = Number(v); if(!t || t <= 0) return ["#e2e8f0","#475569"]; const r = (v||0) / t; if(r >= 1) return ["#16a34a","#fff"]; if(r >= 0.8) return ["#facc15","#422006"]; return ["#dc2626","#fff"]; }
-const PB_F = [["inp","ইনপুট"],["lp","লাইন পাস"],["qc","কিউসি পাস"]];
+const PB_F = [["inp","ইনপুট"],["lp","লাইন পাস"],["ir","আয়রন পাস"],["qc","কিউসি পাস"]];
 function pbHrs(day){ return (pbData[day+"_"+pbLine]||{}).hr || {}; }
 function pbSum(day, f){ const hr = pbHrs(day); let t = 0; pbKeys(hr).forEach(k => { t += Number(hr[k][f])||0; }); return t; }
 function pbMult(hr){ return pbSlot === 99 ? PB_SLOTS.filter((x,i) => pbIn(i)).length : pbKeys(hr).filter(k => PB_F.some(f => Number(hr[k][f[0]]) > 0)).length; }
 function pbCount(day){ return pbMult(pbHrs(day)); }
-function pbBoxes(vals, t){ return `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">` + PB_F.map(f => { const v = vals[f[0]]||0; const c = pbColor(v, t); const pct = Number(t) > 0 ? Math.round(v*100/Number(t)) + "%" : ""; return `<div style="background:${c[0]};color:${c[1]};border-radius:10px;padding:8px;text-align:center"><div style="font-size:13px;font-weight:700">${f[1]}</div><div style="font-size:26px;font-weight:800">${v}</div><div style="font-size:12px">${pct}</div></div>`; }).join("") + `</div>`; }
+function pbBoxes(vals, t){ return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">` + PB_F.map(f => { const v = vals[f[0]]||0; const c = pbColor(v, t); const pct = Number(t) > 0 ? Math.round(v*100/Number(t)) + "%" : ""; return `<div style="background:${c[0]};color:${c[1]};border-radius:10px;padding:8px;text-align:center"><div style="font-size:13px;font-weight:700">${f[1]}</div><div style="font-size:26px;font-weight:800">${v}</div><div style="font-size:12px">${pct}</div></div>`; }).join("") + `</div>`; }
 function pbGrandIn(day){
   const r = pbData[day+"_"+pbLine] || {}, n = pbCount(day);
   const vals = {}; PB_F.forEach(f => vals[f[0]] = pbSum(day, f[0]));
@@ -279,7 +279,7 @@ function pbLineData(day, l){
   return [vals, t, r];
 }
 function pbAllTotal(day){
-  const v = {inp:0,lp:0,qc:0}; let t = 0;
+  const v = {inp:0,lp:0,ir:0,qc:0}; let t = 0;
   LINES.forEach(l => { const d = pbLineData(day, l); PB_F.forEach(f => { v[f[0]] += Number(d[0][f[0]])||0; }); t += d[1]; });
   return `<div class="card" style="padding:0;overflow:hidden;margin:0;border:3px solid #0f172a"><div style="background:#0f172a;color:#fff;padding:8px 12px;font-size:18px;font-weight:800;display:flex;justify-content:space-between"><span>🧮 সব লাইনের মোট</span><span style="font-size:13px;font-weight:700">মোট টার্গেট ${t}</span></div><div style="padding:8px">${pbBoxes(v, t)}</div></div>`;
 }
@@ -315,7 +315,7 @@ function renderPB(){
   <div style="background:#e0f2fe;border-radius:10px;padding:8px;text-align:center;margin-bottom:8px"><div style="font-size:13px;font-weight:700;color:#075985">প্রতি ঘণ্টার টার্গেট</div>${canT ? inp('data-pt="1"', r.target) : `<div style="font-size:24px;font-weight:800;color:#075985">${esc(r.target||"০")}</div>`}</div>`;
   if(!all){
     html += `<div style="font-weight:700;margin:6px 0 4px">⏰ ${PB_SLOTS[pbSlot][1]}</div>`;
-    html += canS ? `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px">${PB_F.map((f,i) => `<div style="background:${cols[i][0]};color:${cols[i][1]};border-radius:10px;padding:8px;text-align:center"><div style="font-size:13px;font-weight:700">${f[1]}</div>${inp(`data-ps="${f[0]}"`, hrv[f[0]])}<div style="font-size:12px">${Number(r.target) > 0 ? Math.round((hrv[f[0]]||0)*100/Number(r.target))+"%" : ""}</div></div>`).join("")}</div>` : `<div style="margin-bottom:10px">${pbBoxes(hrv, r.target)}</div>`;
+    html += canS ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px">${PB_F.map((f,i) => `<div style="background:${cols[i][0]};color:${cols[i][1]};border-radius:10px;padding:8px;text-align:center"><div style="font-size:13px;font-weight:700">${f[1]}</div>${inp(`data-ps="${f[0]}"`, hrv[f[0]])}<div style="font-size:12px">${Number(r.target) > 0 ? Math.round((hrv[f[0]]||0)*100/Number(r.target))+"%" : ""}</div></div>`).join("")}</div>` : `<div style="margin-bottom:10px">${pbBoxes(hrv, r.target)}</div>`;
   }
   html += `<div style="font-weight:700;margin:6px 0 4px">🧮 ${pbSlot===98?"সাবটোটাল":"গ্র্যান্ড টোটাল"} (${pbShift==="A"?"এ শিফট":pbShift==="B"?"বি শিফট":"এ + বি"} — ${pbSlot===98?"যে ঘণ্টাগুলো লেখা হয়েছে":"পুরো শিফট"})</div><div id="pbgt">${pbGrandIn(pbDay)}</div></div></div>`;
   }
