@@ -77,7 +77,7 @@ let problems = [];
 let records = [];
 let tab = "tasks";
 
-function today(){ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function today(d0){ const d=d0||new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 function yesterday(){ const d=new Date(Date.now()-86400000); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 let workDay = null;
 function esc(s){ return String(s||"").replace(/[&<>\"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
@@ -244,14 +244,28 @@ function renderJB(){
   if(jbt) jbt.onchange = async () => { await setDoc(doc(db,"settings","jb"), {title: jbt.value.trim()}); };
 }
 let pbData = {}, pbDay = "", pbLine = (function(){ try{ return localStorage.getItem("u4pbl") || "29"; }catch(e){ return "29"; } })();
-onSnapshot(collection(db,"pb"), s => { pbData = {}; s.docs.forEach(d => { pbData[d.id] = d.data(); }); setTimeout(() => { if(me && tab==='pb' && jbQuiet()) render(); }, 400); });
+onSnapshot(collection(db,"pb"), s => { pbData = {}; s.docs.forEach(d => { pbData[d.id] = d.data(); }); setTimeout(() => { if(!(me && tab==='pb')) return; if(jbQuiet()) render(); else { const g = document.getElementById("pbgt"); if(g) g.innerHTML = pbGrandIn(pbDay); } }, 400); });
 const PB_ROLES = ["সুপারভাইজার"];
 function pbCanEdit(){ return PB_ROLES.includes(me.role); }
+function pbToday(){ return today(new Date(Date.now() - 6*3600000)); }
+function pbHourNow(){ const n = new Date(); const st = new Date(n.getFullYear(), n.getMonth(), n.getDate(), 6); if(n < st) st.setDate(st.getDate()-1); return Math.min(24, Math.floor((n - st)/3600000) + 1); }
+function pbHourName(k){ const a = (5+k)%24, c = (6+k)%24; return k + " নম্বর ঘণ্টা<br><span style='font-weight:400'>" + a + "টা–" + c + "টা</span>"; }
+function pbTotals(day, k, f){ let t = 0; LINES.forEach(l => { const hr = (pbData[day+"_"+l]||{}).hr || {}; for(let j=k;j>=1;j--){ if(hr[j]){ t += Number(hr[j][f])||0; break; } } }); return t; }
+function pbGrand(day){ return `<div id="pbgt">${pbGrandIn(day)}</div>`; }
+function pbGrandIn(day){
+  const isT = day === pbToday(); let last = isT ? pbHourNow() : 24;
+  const F = [["inp","ইনপুট"],["lp","লাইন পাস"],["qc","কিউসি পাস"]];
+  let h = `<div class="card"><b>🧮 গ্র্যান্ড টোটাল (সব লাইন মিলে)</b><div class="small">ডিউটি সকাল ৬টা থেকে পরদিন সকাল ৬টা। প্রতি ঘণ্টা শেষে ওই পর্যন্ত মোট সংখ্যা। এটা কেউ লিখতে পারে না।</div><div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:14px"><tr><th style="padding:6px;text-align:left"></th>`;
+  for(let k=1;k<=last;k++) h += `<th style="padding:6px;background:#e0f2fe;border:1px solid #fff;font-size:12px;white-space:nowrap">${pbHourName(k)}</th>`;
+  h += `</tr>`;
+  F.forEach(f => { h += `<tr><td style="padding:6px;font-weight:700;white-space:nowrap">${f[1]}</td>`; for(let k=1;k<=last;k++) h += `<td style="padding:6px;text-align:center;font-weight:800;background:#f1f5f9;border:1px solid #fff">${pbTotals(day,k,f[0])}</td>`; h += `</tr>`; });
+  return h + `</table></div></div>`;
+}
 function pbColor(v, t){ t = Number(t); v = Number(v); if(!t || t <= 0) return ["#e2e8f0","#475569"]; const r = (v||0) / t; if(r >= 1) return ["#16a34a","#fff"]; if(r >= 0.8) return ["#facc15","#422006"]; return ["#dc2626","#fff"]; }
 function renderPB(){
   const b = document.getElementById("body");
-  if(!pbDay) pbDay = today();
-  const can = pbCanEdit() && pbDay === today();
+  if(!pbDay) pbDay = pbToday();
+  const can = pbCanEdit() && pbDay === pbToday();
   const F = [["inp","ইনপুট"],["lp","লাইন পাস"],["qc","কিউসি পাস"]];
   let html = `<div class="card"><b>📈 প্রোডাকশন বোর্ড</b><input id="pbd" type="date" value="${pbDay}"><select id="pbl">${LINES.map(l=>`<option value="${l}" ${String(l)===pbLine?'selected':''}>লাইন নম্বর ${l}</option>`).join("")}</select><div class="small">🟢 টার্গেট পূরণ &nbsp; 🟡 টার্গেটের ৮০% বা বেশি &nbsp; 🔴 ৮০% এর কম।${can?' আপনি লিখতে পারবেন।':(pbCanEdit()?' পুরনো তারিখ শুধু দেখা যাবে।':' শুধু দেখতে পারবেন।')}</div></div><div id="pbgrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px">`;
   LINES.filter(l => String(l)===pbLine).forEach(l => {
@@ -267,11 +281,11 @@ function renderPB(){
     };
     html += `<div class="card" style="padding:0;overflow:hidden;margin:0"><div style="background:${head};color:${htxt};padding:10px 12px;font-size:20px;font-weight:800">লাইন ${l}</div><div style="padding:10px"><div style="background:#e0f2fe;border-radius:10px;padding:8px;text-align:center;margin-bottom:8px"><div style="font-size:13px;font-weight:700;color:#075985">টার্গেট</div>${can ? `<input type="number" inputmode="numeric" data-pl="${l}" data-pf="target" value="${esc(r.target||"")}" style="margin:4px 0 0;padding:8px;font-size:20px;text-align:center;font-weight:700">` : `<div style="font-size:24px;font-weight:800;color:#075985">${esc(r.target||"০")}</div>`}</div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">${F.map((f, i) => box(f[0], f[1], cols[i])).join("")}</div></div></div>`;
   });
-  html += `</div>`;
+  html += `</div>` + pbGrand(pbDay);
   b.innerHTML = html;
   document.getElementById("pbl").onchange = (e) => { pbLine = e.target.value; try{ localStorage.setItem("u4pbl", pbLine); }catch(x){} render(); };
-  document.getElementById("pbd").onchange = (e) => { pbDay = e.target.value || today(); render(); };
-  b.querySelectorAll("[data-pl]").forEach(el => el.onchange = async () => { const id = pbDay + "_" + el.dataset.pl; const cur = pbData[id] || {}; const v = el.value.trim(); await setDoc(doc(db,"pb",id), {...cur, line: Number(el.dataset.pl), day: pbDay, [el.dataset.pf]: v === "" ? "" : Number(v), by: me.name}); });
+  document.getElementById("pbd").onchange = (e) => { pbDay = e.target.value || pbToday(); render(); };
+  b.querySelectorAll("[data-pl]").forEach(el => el.onchange = async () => { const id = pbDay + "_" + el.dataset.pl; const cur = pbData[id] || {}; const v = el.value.trim(); const nw = {...cur, line: Number(el.dataset.pl), day: pbDay, [el.dataset.pf]: v === "" ? "" : Number(v), by: me.name}; const hr = {...(cur.hr||{})}; hr[pbHourNow()] = {inp: Number(nw.inp)||0, lp: Number(nw.lp)||0, qc: Number(nw.qc)||0}; nw.hr = hr; await setDoc(doc(db,"pb",id), nw); });
 }
 function renderHome(){
   const b = document.getElementById("body");
