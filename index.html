@@ -250,12 +250,12 @@ function pbCanEdit(){ return PB_ROLES.includes(me.role); }
 function pbToday(){ return today(new Date(Date.now() - 6*3600000)); }
 function pbHourNow(){ const n = new Date(); const st = new Date(n.getFullYear(), n.getMonth(), n.getDate(), 6); if(n < st) st.setDate(st.getDate()-1); return Math.min(24, Math.floor((n - st)/3600000) + 1); }
 function pbHourName(k){ const a = (5+k)%24, c = (6+k)%24; return k + " নম্বর ঘণ্টা<br><span style='font-weight:400'>" + a + "টা–" + c + "টা</span>"; }
-function pbTotals(day, k, f){ let t = 0; LINES.forEach(l => { const hr = (pbData[day+"_"+l]||{}).hr || {}; for(let j=k;j>=1;j--){ if(hr[j]){ t += Number(hr[j][f])||0; break; } } }); return t; }
+function pbTotals(day, k, f){ let t = 0; LINES.filter(l => String(l)===pbLine).forEach(l => { const hr = (pbData[day+"_"+l]||{}).hr || {}; for(let j=k;j>=1;j--){ if(hr[j]){ t += Number(hr[j][f])||0; break; } } }); return t; }
 function pbGrand(day){ return `<div id="pbgt">${pbGrandIn(day)}</div>`; }
 function pbGrandIn(day){
   const isT = day === pbToday(); let last = isT ? pbHourNow() : 24;
   const F = [["inp","ইনপুট"],["lp","লাইন পাস"],["qc","কিউসি পাস"]];
-  let h = `<div class="card"><b>🧮 গ্র্যান্ড টোটাল (সব লাইন মিলে)</b><div class="small">ডিউটি সকাল ৬টা থেকে পরদিন সকাল ৬টা। প্রতি ঘণ্টা শেষে ওই পর্যন্ত মোট সংখ্যা। এটা কেউ লিখতে পারে না।</div><div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:14px"><tr><th style="padding:6px;text-align:left"></th>`;
+  let h = `<div class="card"><b>🧮 গ্র্যান্ড টোটাল (লাইন ${pbLine})</b><div class="small">ডিউটি সকাল ৬টা থেকে পরদিন সকাল ৬টা। প্রতি ঘণ্টা শেষে ওই পর্যন্ত মোট সংখ্যা। এটা কেউ লিখতে পারে না।</div><div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:14px"><tr><th style="padding:6px;text-align:left"></th>`;
   for(let k=1;k<=last;k++) h += `<th style="padding:6px;background:#e0f2fe;border:1px solid #fff;font-size:12px;white-space:nowrap">${pbHourName(k)}</th>`;
   h += `</tr>`;
   F.forEach(f => { h += `<tr><td style="padding:6px;font-weight:700;white-space:nowrap">${f[1]}</td>`; for(let k=1;k<=last;k++) h += `<td style="padding:6px;text-align:center;font-weight:800;background:#f1f5f9;border:1px solid #fff">${pbTotals(day,k,f[0])}</td>`; h += `</tr>`; });
