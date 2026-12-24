@@ -143,6 +143,7 @@ function render(){
     <div id="dmenu" class="${menuOpen?'':'hide'}">
       <button class="red" id="out">🚪 বের হন</button>
       <button id="t0" class="${tab==='home'?'':'grey'}">🏠 হোম</button>
+      <button id="t9" class="${tab==='pb'?'':'grey'}">📈 প্রোডাকশন বোর্ড</button>
       <button id="t7" class="${tab==='jb'?'':'grey'}">📋 H&M অল স্টাইল</button>
       <button id="menu" class="${tab==='set'&&setSec==='pin'?'':'grey'}">🔑 আমার পিন বদলান</button>
       ${isOwner()?`<button id="m2" class="${tab==='set'&&setSec==='staff'?'':'grey'}">👤 নতুন কর্মী যোগ</button><button id="m3" class="${tab==='set'&&setSec==='role'?'':'grey'}">🏷 নতুন পদ বানান</button><button id="m4" class="${tab==='set'&&setSec==='rec'?'':'grey'}">🛡 উদ্ধার শব্দ</button><button id="t8" class="${tab==='addtask'?'':'grey'}">➕ নতুন টাস্ক দিন</button>`:''}
@@ -157,6 +158,7 @@ function render(){
   document.getElementById("out").onclick = () => { localStorage.removeItem("u4me"); me=null; menuOpen=false; render(); };
   document.getElementById("t0").onclick = () => { tab='home'; render(); };
   document.getElementById("t7").onclick = () => { tab='jb'; render(); };
+  document.getElementById("t9").onclick = () => { tab='pb'; render(); };
   const dots = document.getElementById("dots"), dmn = document.getElementById("dmenu");
   dots.onclick = (e) => { e.stopPropagation(); menuOpen = !menuOpen; dmn.classList.toggle("hide", !menuOpen); };
   dmn.addEventListener("click", () => { menuOpen = false; }, true);
@@ -173,7 +175,7 @@ function render(){
   document.getElementById("t6").onclick = () => { tab='rs'; render(); };
   const t3 = document.getElementById("t3"); if(t3) t3.onclick = () => { tab='rec'; render(); };
   const t4 = document.getElementById("t4"); if(t4) t4.onclick = () => { tab='ppl'; render(); };
-  if(tab==='jb') renderJB(); else if(tab==='home') renderHome(); else if(tab==='tasks' || tab==='addtask') renderTasks(); else if(tab==='prob') renderProblems(); else if(tab==='ppl') renderPeople(); else if(tab==='set') renderSettings(); else if(tab==='hm') renderHM(); else if(tab==='rs') renderRS(); else renderRecords();
+  if(tab==='pb') renderPB(); else if(tab==='jb') renderJB(); else if(tab==='home') renderHome(); else if(tab==='tasks' || tab==='addtask') renderTasks(); else if(tab==='prob') renderProblems(); else if(tab==='ppl') renderPeople(); else if(tab==='set') renderSettings(); else if(tab==='hm') renderHM(); else if(tab==='rs') renderRS(); else renderRecords();
 }
 let jbData = {};
 let jbTitle = "";
@@ -240,6 +242,35 @@ function renderJB(){
   b.querySelectorAll("th[data-jc]").forEach(h => h.addEventListener("click", (e) => { if(e.target.tagName==='BUTTON') return; jbColSel = h.dataset.jc; jbPaint(b); }));
   const jbt = document.getElementById("jbt");
   if(jbt) jbt.onchange = async () => { await setDoc(doc(db,"settings","jb"), {title: jbt.value.trim()}); };
+}
+let pbData = {}, pbDay = "";
+onSnapshot(collection(db,"pb"), s => { pbData = {}; s.docs.forEach(d => { pbData[d.id] = d.data(); }); setTimeout(() => { if(me && tab==='pb' && jbQuiet()) render(); }, 400); });
+const PB_ROLES = ["সুপারভাইজার","ইনপুট সুপারভাইজার","ইনচার্জ","APM"];
+function pbCanEdit(){ return isOwner() || PB_ROLES.includes(me.role); }
+function pbColor(v, t){ t = Number(t); v = Number(v); if(!t || t <= 0) return ["#e2e8f0","#475569"]; const r = (v||0) / t; if(r >= 1) return ["#16a34a","#fff"]; if(r >= 0.8) return ["#facc15","#422006"]; return ["#dc2626","#fff"]; }
+function renderPB(){
+  const b = document.getElementById("body");
+  if(!pbDay) pbDay = today();
+  const can = pbCanEdit() && pbDay === today();
+  const F = [["inp","ইনপুট"],["lp","লাইন পাস"],["qc","কিউসি পাস"]];
+  let html = `<div class="card"><b>📈 প্রোডাকশন বোর্ড</b><input id="pbd" type="date" value="${pbDay}"><div class="small">🟢 টার্গেট পূরণ &nbsp; 🟡 টার্গেটের ৮০% বা বেশি &nbsp; 🔴 ৮০% এর কম।${can?' আপনি লিখতে পারবেন।':(pbCanEdit()?' পুরনো তারিখ শুধু দেখা যাবে।':' শুধু দেখতে পারবেন।')}</div></div><div id="pbgrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px">`;
+  LINES.forEach(l => {
+    const r = pbData[pbDay + "_" + l] || {};
+    const cols = F.map(f => pbColor(r[f[0]], r.target));
+    const rank = cols.map(c => c[0] === "#dc2626" ? 0 : c[0] === "#facc15" ? 1 : c[0] === "#16a34a" ? 2 : -1);
+    const worst = Number(r.target) > 0 ? Math.min(...rank) : -1;
+    const head = worst === 0 ? "#dc2626" : worst === 1 ? "#facc15" : worst === 2 ? "#16a34a" : "#94a3b8";
+    const htxt = worst === 1 ? "#422006" : "#fff";
+    const box = (key, label, c) => {
+      const pct = Number(r.target) > 0 ? Math.round((Number(r[key])||0) * 100 / Number(r.target)) + "%" : "";
+      return `<div style="background:${c[0]};color:${c[1]};border-radius:10px;padding:8px;text-align:center"><div style="font-size:13px;font-weight:700">${label}</div>${can ? `<input type="number" inputmode="numeric" data-pl="${l}" data-pf="${key}" value="${esc(r[key]||"")}" style="margin:4px 0 0;padding:8px;font-size:20px;text-align:center;font-weight:700">` : `<div style="font-size:24px;font-weight:800">${esc(r[key]||"0")}</div>`}<div style="font-size:12px">${pct}</div></div>`;
+    };
+    html += `<div class="card" style="padding:0;overflow:hidden;margin:0"><div style="background:${head};color:${htxt};padding:10px 12px;font-size:20px;font-weight:800">লাইন ${l}</div><div style="padding:10px"><div style="background:#e0f2fe;border-radius:10px;padding:8px;text-align:center;margin-bottom:8px"><div style="font-size:13px;font-weight:700;color:#075985">টার্গেট</div>${can ? `<input type="number" inputmode="numeric" data-pl="${l}" data-pf="target" value="${esc(r.target||"")}" style="margin:4px 0 0;padding:8px;font-size:20px;text-align:center;font-weight:700">` : `<div style="font-size:24px;font-weight:800;color:#075985">${esc(r.target||"০")}</div>`}</div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">${F.map((f, i) => box(f[0], f[1], cols[i])).join("")}</div></div></div>`;
+  });
+  html += `</div>`;
+  b.innerHTML = html;
+  document.getElementById("pbd").onchange = (e) => { pbDay = e.target.value || today(); render(); };
+  b.querySelectorAll("[data-pl]").forEach(el => el.onchange = async () => { const id = pbDay + "_" + el.dataset.pl; const cur = pbData[id] || {}; const v = el.value.trim(); await setDoc(doc(db,"pb",id), {...cur, line: Number(el.dataset.pl), day: pbDay, [el.dataset.pf]: v === "" ? "" : Number(v), by: me.name}); });
 }
 function renderHome(){
   const b = document.getElementById("body");
