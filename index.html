@@ -252,15 +252,17 @@ const PB_SE = [[6,7],[7,8],[8,9],[9.5,10],[10,11],[11,12],[12,13],[13.5,14],[14,
 function pbFmt(h){ h = h % 24; const ap = h >= 12 ? "PM" : "AM"; let hh = Math.floor(h) % 12; if(hh === 0) hh = 12; return hh + (h % 1 ? ":30" : "") + " " + ap; }
 const PB_SLOTS = PB_SE.map(x => [x[0], pbFmt(x[0]) + " – " + pbFmt(x[1])]);
 const pbNight = i => i >= 12;
-let pbSlot = -1;
+let pbSlot = -1, pbShift = "";
+const pbIn = i => pbShift === "AB" || (pbShift === "A") === (i < 12);
+const pbKeys = hr => Object.keys(hr).filter(k => pbIn(Number(k)));
 const PB_TARGET_ROLES = ["APM","ইনচার্জ"];
 function pbCanTarget(){ return isOwner() || PB_TARGET_ROLES.includes(me.role); }
 function pbSlotNow(){ const n = new Date(); let h = n.getHours() + n.getMinutes()/60; if(h < 6) h += 24; let k = 0; PB_SLOTS.forEach((x,i) => { if(h >= x[0]) k = i; }); return k; }
 function pbColor(v, t){ t = Number(t); v = Number(v); if(!t || t <= 0) return ["#e2e8f0","#475569"]; const r = (v||0) / t; if(r >= 1) return ["#16a34a","#fff"]; if(r >= 0.8) return ["#facc15","#422006"]; return ["#dc2626","#fff"]; }
 const PB_F = [["inp","ইনপুট"],["lp","লাইন পাস"],["qc","কিউসি পাস"]];
 function pbHrs(day){ return (pbData[day+"_"+pbLine]||{}).hr || {}; }
-function pbSum(day, f){ const hr = pbHrs(day); let t = 0; Object.keys(hr).forEach(k => { t += Number(hr[k][f])||0; }); return t; }
-function pbCount(day){ const hr = pbHrs(day); return Object.keys(hr).filter(k => PB_F.some(f => Number(hr[k][f[0]]) > 0)).length; }
+function pbSum(day, f){ const hr = pbHrs(day); let t = 0; pbKeys(hr).forEach(k => { t += Number(hr[k][f])||0; }); return t; }
+function pbCount(day){ const hr = pbHrs(day); return pbKeys(hr).filter(k => PB_F.some(f => Number(hr[k][f[0]]) > 0)).length; }
 function pbBoxes(vals, t){ return `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">` + PB_F.map(f => { const v = vals[f[0]]||0; const c = pbColor(v, t); const pct = Number(t) > 0 ? Math.round(v*100/Number(t)) + "%" : ""; return `<div style="background:${c[0]};color:${c[1]};border-radius:10px;padding:8px;text-align:center"><div style="font-size:13px;font-weight:700">${f[1]}</div><div style="font-size:26px;font-weight:800">${v}</div><div style="font-size:12px">${pct}</div></div>`; }).join("") + `</div>`; }
 function pbGrandIn(day){
   const r = pbData[day+"_"+pbLine] || {}, n = pbCount(day);
@@ -271,7 +273,7 @@ function pbCanAll(){ return isOwner() || PB_TARGET_ROLES.includes(me.role); }
 function pbLineCard(day, l){
   const r = pbData[day+"_"+l] || {}, hr = r.hr || {};
   let vals = {}, t = Number(r.target) || 0;
-  if(pbSlot === 99){ const keys = Object.keys(hr); PB_F.forEach(f => { vals[f[0]] = keys.reduce((a,k) => a + (Number(hr[k][f[0]])||0), 0); }); t = t * keys.filter(k => PB_F.some(f => Number(hr[k][f[0]]) > 0)).length; }
+  if(pbSlot === 99){ const keys = pbKeys(hr); PB_F.forEach(f => { vals[f[0]] = keys.reduce((a,k) => a + (Number(hr[k][f[0]])||0), 0); }); t = t * keys.filter(k => PB_F.some(f => Number(hr[k][f[0]]) > 0)).length; }
   else vals = hr[pbSlot] || {};
   const cols = PB_F.map(f => pbColor(vals[f[0]]||0, t)), rank = cols.map(c => c[0] === "#dc2626" ? 0 : c[0] === "#facc15" ? 1 : c[0] === "#16a34a" ? 2 : -1);
   const worst = t > 0 ? Math.min(...rank) : -1;
@@ -282,7 +284,9 @@ function renderPB(){
   const b = document.getElementById("body");
   if(pbLine === "all" && !pbCanAll()) pbLine = "29";
   if(!pbDay) pbDay = pbToday();
-  if(pbSlot < 0) pbSlot = pbSlotNow();
+  if(!pbShift){ pbShift = pbSlotNow() < 12 ? "A" : "B"; }
+  if(pbSlot < 0) pbSlot = pbShift === "AB" ? 99 : pbSlotNow();
+  if(pbSlot !== 99 && !pbIn(pbSlot)) pbSlot = 99;
   const isT = pbDay === pbToday(), all = pbSlot === 99;
   const allL0 = pbLine === "all", canS = pbCanEdit() && isT && !all && !allL0, canT = pbCanTarget() && isT && !allL0;
   const allL = pbLine === "all", l = pbLine, r = allL ? {} : (pbData[pbDay + "_" + l] || {}), hrv = all ? {} : ((r.hr || {})[pbSlot] || {});
@@ -295,7 +299,7 @@ function renderPB(){
   const inp = (attr, val) => `<input type="number" inputmode="numeric" ${attr} value="${esc(val===undefined||val===""?"":val)}" style="margin:4px 0 0;padding:8px;font-size:20px;text-align:center;font-weight:700">`;
   const yday = today(new Date(Date.now() - 30*3600000));
   const btn = (d, t) => `<button type="button" data-pd="${d}" style="width:auto;display:inline-block;margin:6px 6px 0 0;padding:8px 14px;${pbDay===d?'':'background:#64748b'}">${t}</button>`;
-  let html = `<div class="card"><b>📈 প্রোডাকশন বোর্ড</b><div>${btn(pbToday(),"আজ")}${btn(yday,"গতকাল")}</div><input id="pbd" type="date" value="${pbDay}"><select id="pbl">${pbCanAll()?`<option value="all" ${pbLine==="all"?'selected':''}>🏢 সব লাইন</option>`:""}${LINES.map(x=>`<option value="${x}" ${String(x)===pbLine?'selected':''}>লাইন নম্বর ${x}</option>`).join("")}</select><div id="pbslots" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px"><button type="button" data-sl="99" style="grid-column:1/3;margin:0;padding:10px;${all?'outline:3px solid #0f172a':''}">📊 সব আওয়ার (মোট)</button>${PB_SLOTS.map((x,i)=>{ const done = (allL ? LINES : [pbLine]).some(L => { const h = ((pbData[pbDay+"_"+L]||{}).hr||{})[i]; return h && PB_F.some(f => Number(h[f[0]]) > 0); }); return `<button type="button" data-sl="${i}" style="margin:0;padding:10px 4px;font-size:14px;background:${done?'#dc2626':'#94a3b8'};${i===pbSlot?'outline:3px solid #0f172a;outline-offset:1px':''}">${pbNight(i)?"🌙":"☀️"} ${x[1]}${done?" ✔":""}</button>`; }).join("")}</div><div class="small">🟢 ঘণ্টার টার্গেট পূরণ &nbsp; 🟡 ৮০% বা বেশি &nbsp; 🔴 ৮০% এর কম।${canS?' সুপারভাইজার: ঘণ্টার বোতাম চাপুন, ওই ঘণ্টার সংখ্যা লিখুন। 🔴 লাল মানে ওই ঘণ্টার সংখ্যা দেওয়া হয়ে গেছে।':' শুধু দেখতে পারবেন।'}</div></div>`;
+  let html = `<div class="card"><b>📈 প্রোডাকশন বোর্ড</b><div>${btn(pbToday(),"আজ")}${btn(yday,"গতকাল")}</div><input id="pbd" type="date" value="${pbDay}"><select id="pbl">${pbCanAll()?`<option value="all" ${pbLine==="all"?'selected':''}>🏢 সব লাইন</option>`:""}${LINES.map(x=>`<option value="${x}" ${String(x)===pbLine?'selected':''}>লাইন নম্বর ${x}</option>`).join("")}</select><div style="margin-top:8px">${[["A","☀️ এ শিফট"],["B","🌙 বি শিফট"],["AB","এ + বি মোট"]].map(x => `<button type="button" data-sh="${x[0]}" style="width:auto;display:inline-block;margin:0 6px 0 0;padding:10px 12px;${pbShift===x[0]?'':'background:#64748b'}">${x[1]}</button>`).join("")}</div><div class="small">এ শিফট: 6 AM – 6 PM &nbsp; বি শিফট: 6 PM – 6 AM</div><div id="pbslots" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px"><button type="button" data-sl="99" style="grid-column:1/3;margin:0;padding:10px;${all?'outline:3px solid #0f172a':''}">📊 সব আওয়ার (এই শিফটের মোট)</button>${PB_SLOTS.map((x,i)=>{ if(!pbIn(i)) return ""; const done = (allL ? LINES : [pbLine]).some(L => { const h = ((pbData[pbDay+"_"+L]||{}).hr||{})[i]; return h && PB_F.some(f => Number(h[f[0]]) > 0); }); return `<button type="button" data-sl="${i}" style="margin:0;padding:10px 4px;font-size:14px;background:${done?'#dc2626':'#94a3b8'};${i===pbSlot?'outline:3px solid #0f172a;outline-offset:1px':''}">${pbNight(i)?"🌙":"☀️"} ${x[1]}${done?" ✔":""}</button>`; }).join("")}</div><div class="small">🟢 ঘণ্টার টার্গেট পূরণ &nbsp; 🟡 ৮০% বা বেশি &nbsp; 🔴 ৮০% এর কম।${canS?' সুপারভাইজার: ঘণ্টার বোতাম চাপুন, ওই ঘণ্টার সংখ্যা লিখুন। 🔴 লাল মানে ওই ঘণ্টার সংখ্যা দেওয়া হয়ে গেছে।':' শুধু দেখতে পারবেন।'}</div></div>`;
   if(allL){ html += `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px">${LINES.map(L => pbLineCard(pbDay, L)).join("")}</div>`; } else {
   html += `<div class="card" style="padding:0;overflow:hidden"><div style="background:${head};color:${htxt};padding:10px 12px;font-size:20px;font-weight:800">লাইন ${l}</div><div style="padding:10px">
   <div style="background:#e0f2fe;border-radius:10px;padding:8px;text-align:center;margin-bottom:8px"><div style="font-size:13px;font-weight:700;color:#075985">প্রতি ঘণ্টার টার্গেট</div>${canT ? inp('data-pt="1"', r.target) : `<div style="font-size:24px;font-weight:800;color:#075985">${esc(r.target||"০")}</div>`}</div>`;
@@ -303,10 +307,11 @@ function renderPB(){
     html += `<div style="font-weight:700;margin:6px 0 4px">⏰ ${PB_SLOTS[pbSlot][1]}</div>`;
     html += canS ? `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px">${PB_F.map((f,i) => `<div style="background:${cols[i][0]};color:${cols[i][1]};border-radius:10px;padding:8px;text-align:center"><div style="font-size:13px;font-weight:700">${f[1]}</div>${inp(`data-ps="${f[0]}"`, hrv[f[0]])}<div style="font-size:12px">${Number(r.target) > 0 ? Math.round((hrv[f[0]]||0)*100/Number(r.target))+"%" : ""}</div></div>`).join("")}</div>` : `<div style="margin-bottom:10px">${pbBoxes(hrv, r.target)}</div>`;
   }
-  html += `<div style="font-weight:700;margin:6px 0 4px">🧮 গ্র্যান্ড টোটাল (সব আওয়ার মিলে)</div><div id="pbgt">${pbGrandIn(pbDay)}</div></div></div>`;
+  html += `<div style="font-weight:700;margin:6px 0 4px">🧮 গ্র্যান্ড টোটাল (${pbShift==="A"?"এ শিফট":pbShift==="B"?"বি শিফট":"এ + বি"} — সব আওয়ার মিলে)</div><div id="pbgt">${pbGrandIn(pbDay)}</div></div></div>`;
   }
   b.innerHTML = html;
   document.getElementById("pbl").onchange = (e) => { pbLine = e.target.value; try{ localStorage.setItem("u4pbl", pbLine); }catch(x){} render(); };
+  b.querySelectorAll("[data-sh]").forEach(el => el.onclick = () => { pbShift = el.dataset.sh; const n0 = pbSlotNow(); pbSlot = pbShift === "AB" ? 99 : (pbIn(n0) ? n0 : (pbShift === "A" ? 0 : 12)); render(); });
   b.querySelectorAll("[data-sl]").forEach(el => el.onclick = () => { pbSlot = Number(el.dataset.sl); render(); });
   document.getElementById("pbd").onchange = (e) => { pbDay = e.target.value || pbToday(); render(); };
   b.querySelectorAll("[data-pd]").forEach(el => el.onclick = () => { pbDay = el.dataset.pd; render(); });
