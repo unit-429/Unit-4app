@@ -178,17 +178,24 @@ function render(){
 let jbData = {};
 let jbTitle = "";
 let jbSel = null;
+let jbQ = "", hmQ = "", rsQ = "";
+let jbHist = [], jbFut = [];
+function cp(o){ return o == null ? null : JSON.parse(JSON.stringify(o)); }
+function qMatch(q, vals){ q = String(q||"").trim().toLowerCase(); if(!q) return true; return vals.some(v => String(v == null ? "" : v).toLowerCase().includes(q)); }
+function bindSearch(id, setter){ const el = document.getElementById(id); if(!el) return; el.oninput = (e) => { setter(e.target.value); const pos = e.target.selectionStart; render(); const n = document.getElementById(id); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(x){} } }; }
+async function jbApply(m, c){ for(const id of Object.keys(m)){ if(m[id]) await setDoc(doc(db,"jb",id), m[id]); else await deleteDoc(doc(db,"jb",id)); } if(c !== undefined){ if(c === null) await deleteDoc(doc(db,"settings","jbcols")); else await setDoc(doc(db,"settings","jbcols"), {cols: c}); } }
+async function jbCommit(before, after, cb, ca){ jbHist.push({before, after, cb, ca}); if(jbHist.length > 30) jbHist.shift(); jbFut = []; await jbApply(after, ca); }
 function jbQuiet(){ const a = document.activeElement; return !(a && a.tagName==='INPUT' && a.closest('#body')); }
 onSnapshot(collection(db,"jb"), s => { jbData = {}; s.docs.forEach(d => { jbData[d.id] = d.data(); }); if(me && tab==='jb' && jbQuiet()) render(); });
 onSnapshot(doc(db,"settings","jb"), s => { jbTitle = s.exists() ? (s.data().title||"") : ""; if(me && tab==='jb' && jbQuiet()) render(); });
 
-const JB_DEFAULT = [["job","জব নম্বর",100,"m"],["style","স্টাইল",120,"m"],["color","কালার",100,"m"],["qty","অর্ডার কোয়ান্টিটি",110,"m"],["inp","ইনপুট",90,"m"],["out","আউটপুট",90,"m"],["rej","সুইং রিজেক্ট",90,"m"],["bal","সুইং আউটপুট ব্যালেন্স",110,"m"],["pack","প্যাক",90,"p"],["ship","শিপ আউট",90,"p"]];
+const JB_DEFAULT = [["job","জব নম্বর",100,"m"],["order","অর্ডার নম্বর",110,"m"],["style","স্টাইল",120,"m"],["color","কালার",100,"m"],["qty","অর্ডার কোয়ান্টিটি",110,"m"],["inp","ইনপুট",90,"m"],["out","আউটপুট",90,"m"],["rej","সুইং রিজেক্ট",90,"m"],["bal","সুইং আউটপুট ব্যালেন্স",110,"m"],["pack","প্যাক",90,"p"],["ship","শিপ আউট",90,"p"]];
 let jbColsData = null;
 let jbColSel = null;
 const SB = "margin:0;padding:3px 6px;font-size:12px;width:auto";
 onSnapshot(doc(db,"settings","jbcols"), s => { jbColsData = s.exists() ? (s.data().cols||null) : null; if(me && tab==='jb' && jbQuiet()) render(); });
-function jbCols(){ return (jbColsData && jbColsData.length) ? jbColsData.map(o => [o.k,o.n,o.w,o.t]) : JB_DEFAULT; }
-async function jbSaveCols(c){ await setDoc(doc(db,"settings","jbcols"), {cols: c.map(a => ({k:a[0], n:a[1], w:a[2], t:a[3]}))}); }
+function jbCols(){ if(jbColsData && jbColsData.length){ const a = jbColsData.map(o => [o.k,o.n,o.w,o.t]); if(!a.some(c => c[0]==="order")){ const j = a.findIndex(c => c[0]==="job"); a.splice(j+1, 0, ["order","অর্ডার নম্বর",110,"m"]); } return a; } return JB_DEFAULT; }
+async function jbSaveCols(c){ await jbCommit({}, {}, cp(jbColsData), c.map(a => ({k:a[0], n:a[1], w:a[2], t:a[3]}))); }
 function jbPaint(b){ b.querySelectorAll("[data-jrow]").forEach(x => x.classList.toggle("rsel", x.dataset.jrow===jbSel)); b.querySelectorAll("[data-jc]").forEach(x => x.classList.toggle("csel", x.dataset.jc===jbColSel)); }
 function jbCanMain(){ return isOwner() || me.role === "ইনপুট সুপারভাইজার" || me.role === "রিপোর্টার"; }
 function jbCanPack(){ return me.role === "ফিনিশিং ইনচার্জ" || me.role === "ফিনিশিং ম্যানেজার"; }
@@ -199,8 +206,10 @@ function renderJB(){
   const td = "padding:4px;border:1px solid #cbd5e1;vertical-align:top";
   const calc = {}; ids.forEach(id => { calc[id] = rsEval(id, ids, 0, jbData, jbCols()); });
   let html = `<div class="card"><b>📋 H&M অল স্টাইল</b>` + (isOwner() ? `<input id="jbt" value="${esc(jbTitle)}" placeholder="✏ হেডলাইন লিখুন" style="font-weight:bold">` : (jbTitle ? `<div style="font-weight:bold;font-size:18px;margin-top:8px">${esc(jbTitle)}</div>` : "")) + (jbCanMain() ? `<div style="display:flex;gap:6px;margin-top:8px"><button class="grey" data-jq="1" style="margin:0">＋১</button><button class="grey" data-jq="5" style="margin:0">＋৫</button><button class="grey" data-jq="10" style="margin:0">＋১০</button><button class="red" data-jm="1" style="margin:0">－১</button><button class="red" data-jm="5" style="margin:0">－৫</button><button class="red" data-jm="10" style="margin:0">－১০</button></div>` : "") + `<div class="small" style="margin-top:6px">🔒 চিহ্নের কলাম (প্যাক, শিপ আউট) লিখবেন শুধু ফিনিশিং ইনচার্জ ও ফিনিশিং ম্যানেজার। বাকি সব ঘর লিখবেন Owner, ইনপুট সুপারভাইজার ও রিপোর্টার। ঘরে = দিয়ে হিসাব চলবে, যেমন =E2-F2-G2 (কলামের অক্ষর আর সারির নম্বর)। রিমার্কসে সবাই লিখতে পারবেন।</div></div>`;
+  html += `<div class="card"><input id="jbq" placeholder="🔍 জব নম্বর, অর্ডার নম্বর বা স্টাইল দিয়ে খুঁজুন" value="${esc(jbQ)}">` + ((jbCanMain() || jbCanPack()) ? `<div style="display:flex;gap:6px;margin-top:6px"><button class="grey" id="jbundo" style="margin:0">↶ আনডু</button><button class="grey" id="jbredo" style="margin:0">↷ রিডু</button></div>` : "") + `</div>`;
   html += `<div style="overflow-x:auto;background:#fff;border-radius:10px"><table style="border-collapse:collapse;min-width:1300px"><thead><tr><th style="${th}">#</th>` + jbCols().map((c, ci) => `<th data-jc="${c[0]}" class="${jbColSel===c[0]?'csel':''}" style="${th}">${esc(c[1])}${c[3]==='p'?' 🔒':''}<br><span style="font-weight:normal;font-size:11px">(${colName(ci)})</span>${isOwner()?`<div style="display:flex;gap:2px;justify-content:center;margin-top:4px"><button data-cl="${ci}" style="${SB}">⬅＋</button><button data-cr="${ci}" style="${SB}">＋➡</button><button class="grey" data-ce="${ci}" style="${SB}">✏</button><button class="red" data-cd="${ci}" style="${SB}">🗑</button></div>`:''}</th>`).join("") + `<th style="${th}">রিমার্কস</th></tr></thead><tbody>`;
   ids.forEach((id, n) => {
+    if(!qMatch(jbQ, [calc[id].job, calc[id].order, calc[id].style])) return;
     const r = jbData[id] || {};
     const cells = jbCols().map(c => { const can = c[3] === "p" ? jbCanPack() : jbCanMain(); return `<td data-jc="${c[0]}" class="${jbColSel===c[0]?'csel':''}" style="${td}">` + (can ? `<input data-jf="${c[0]}" data-jid="${id}" value="${esc(String(r[c[0]]||"").startsWith("=") ? calc[id][c[0]] : (r[c[0]]||""))}" data-raw="${esc(r[c[0]]||"")}" style="width:${c[2]}px;margin:0;padding:8px;font-size:14px">` : `<div style="min-width:${c[2]}px;padding:6px;font-size:14px">${esc(String(r[c[0]]||"").startsWith("=") ? calc[id][c[0]] : (r[c[0]]||""))}</div>`) + `</td>`; }).join("");
     html += `<tr data-jrow="${id}" class="${jbSel===id?'rsel':''}"><td style="${td}"><b>${n+1}</b>${jbCanMain()?`<div style="display:flex;gap:2px;justify-content:center;margin-top:4px"><button data-ju="${id}" style="${SB}">⬆+</button><button data-jd="${id}" style="${SB}">⬇+</button><button class="red" data-jdel="${id}" style="${SB}">🗑</button></div>`:''}</td>${cells}<td style="${td};min-width:240px">${r.rem?`<div style="white-space:pre-wrap;font-size:13px;margin-bottom:4px">${esc(r.rem)}</div>`:''}<input data-jr="${id}" placeholder="রিমার্কস লিখুন" style="margin:0;padding:8px;font-size:14px;width:230px"></td></tr>`;
@@ -208,15 +217,19 @@ function renderJB(){
   html += `</tbody></table></div>`;
   if(!ids.length) html += `<div class="card small">এখনো কোনো সারি নেই।${jbCanMain()?' উপরের ＋ বোতাম চাপুন।':''}</div>`;
   b.innerHTML = html;
-  b.querySelectorAll("[data-jq]").forEach(btn => btn.onclick = async () => { const q = Number(btn.dataset.jq); const last = ids.length ? Number(ids[ids.length-1].slice(1)) : 0; for(let k=1;k<=q;k++){ await setDoc(doc(db,"jb","j"+(last+k)), {}); } });
-  b.querySelectorAll("[data-jdel]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); if(!confirm("শুধু এই একটা সারি মুছে যাবে, ঠিক আছে?")) return; await deleteDoc(doc(db,"jb",btn.dataset.jdel)); });
+  bindSearch("jbq", v => { jbQ = v; });
+  const jun = document.getElementById("jbundo"), jre = document.getElementById("jbredo");
+  if(jun) jun.onclick = async () => { const h = jbHist.pop(); if(!h){ alert("আনডু করার মতো কিছু নেই"); return; } jbFut.push(h); await jbApply(h.before, h.cb); };
+  if(jre) jre.onclick = async () => { const h = jbFut.pop(); if(!h){ alert("রিডু করার মতো কিছু নেই"); return; } jbHist.push(h); await jbApply(h.after, h.ca); };
+  b.querySelectorAll("[data-jq]").forEach(btn => btn.onclick = async () => { const q = Number(btn.dataset.jq); const last = ids.length ? Number(ids[ids.length-1].slice(1)) : 0; const bf = {}, af = {}; for(let k=1;k<=q;k++){ bf["j"+(last+k)] = null; af["j"+(last+k)] = {}; } await jbCommit(bf, af); });
+  b.querySelectorAll("[data-jdel]").forEach(btn => btn.onclick = async (e) => { e.stopPropagation(); if(!confirm("শুধু এই একটা সারি মুছে যাবে, ঠিক আছে?")) return; const did = btn.dataset.jdel; await jbCommit({[did]: cp(jbData[did])}, {[did]: null}); });
   b.querySelectorAll("[data-jrow]").forEach(tr => { const pick = (e) => { if(e.target.tagName==='BUTTON') return; jbSel = tr.dataset.jrow; const tc = e.target.closest ? e.target.closest("td") : null; if(tc && tc.dataset.jc) jbColSel = tc.dataset.jc; jbPaint(b); }; tr.addEventListener("click", pick); tr.addEventListener("focusin", pick); });
   b.querySelectorAll("[data-jf]").forEach(el => { el.onfocus = () => { el.value = el.dataset.raw; }; el.onkeydown = (ev) => { if(ev.key === 'Enter'){ ev.preventDefault(); el.blur(); } }; });
-  b.querySelectorAll("[data-jf]").forEach(el => el.onchange = async () => { const id = el.dataset.jid; await setDoc(doc(db,"jb",id), {...(jbData[id]||{}), [el.dataset.jf]: el.value.trim()}); });
-  b.querySelectorAll("[data-jr]").forEach(el => el.onchange = async () => { const v = el.value.trim(); if(!v) return; const id = el.dataset.jr; const old = (jbData[id]||{}).rem || ""; const line = v + " — " + me.name + " (" + rl(me.role) + "), " + today(); await setDoc(doc(db,"jb",id), {...(jbData[id]||{}), rem: old ? old + "\n" + line : line}); el.value = ""; });
+  b.querySelectorAll("[data-jf]").forEach(el => el.onchange = async () => { const id = el.dataset.jid, f = el.dataset.jf, v = el.value.trim(); const cur = jbData[id] || {}; if((cur[f] || "") === v) return; await jbCommit({[id]: cp(jbData[id])}, {[id]: {...cur, [f]: v}}); });
+  b.querySelectorAll("[data-jr]").forEach(el => el.onchange = async () => { const v = el.value.trim(); if(!v) return; const id = el.dataset.jr; const old = (jbData[id]||{}).rem || ""; const line = v + " — " + me.name + " (" + rl(me.role) + "), " + today(); const cur = jbData[id] || {}; await jbCommit({[id]: cp(jbData[id])}, {[id]: {...cur, rem: old ? old + "\n" + line : line}}); el.value = ""; });
   const cols = jbCols();
-  b.querySelectorAll("[data-jm]").forEach(x => x.onclick = async () => { const q = Number(x.dataset.jm); const del = ids.slice(Math.max(0, ids.length - q)); if(!del.length) return; if(!confirm("শেষ থেকে " + del.length + "টা সারি মুছে যাবে, ঠিক আছে?")) return; for(const did of del){ await deleteDoc(doc(db,"jb",did)); } });
-  const insJ = async (id, below) => { const idx = ids.indexOf(id) + (below ? 1 : 0); const arr = ids.map(k => jbData[k]); arr.splice(idx, 0, {}); for(let k=0;k<arr.length;k++){ await setDoc(doc(db,"jb","j"+(k+1)), arr[k]); } for(const oid of ids){ if(Number(oid.slice(1)) > arr.length) await deleteDoc(doc(db,"jb",oid)); } };
+  b.querySelectorAll("[data-jm]").forEach(x => x.onclick = async () => { const q = Number(x.dataset.jm); const del = ids.slice(Math.max(0, ids.length - q)); if(!del.length) return; if(!confirm("শেষ থেকে " + del.length + "টা সারি মুছে যাবে, ঠিক আছে?")) return; const bf = {}, af = {}; del.forEach(d => { bf[d] = cp(jbData[d]); af[d] = null; }); await jbCommit(bf, af); });
+  const insJ = async (id, below) => { const idx = ids.indexOf(id) + (below ? 1 : 0); const arr = ids.map(k => cp(jbData[k]) || {}); arr.splice(idx, 0, {}); const bf = {}, af = {}; ids.forEach(k => { bf[k] = cp(jbData[k]) || {}; af[k] = null; }); arr.forEach((d, k) => { const nid = "j"+(k+1); if(!(nid in bf)) bf[nid] = null; af[nid] = d; }); await jbCommit(bf, af); };
   b.querySelectorAll("[data-ju]").forEach(x => x.onclick = async (e) => { e.stopPropagation(); if(confirm("এই সারির উপরে একটা খালি সারি যোগ হবে, ঠিক আছে?")) await insJ(x.dataset.ju, false); });
   b.querySelectorAll("[data-jd]").forEach(x => x.onclick = async (e) => { e.stopPropagation(); if(confirm("এই সারির নিচে একটা খালি সারি যোগ হবে, ঠিক আছে?")) await insJ(x.dataset.jd, true); });
   const newCol = async (ci, after) => { const nm = prompt("নতুন কলামের নাম লিখুন"); if(!nm || !nm.trim()) return; const pk = confirm("এই কলাম কি প্যাকের মতো? OK চাপলে শুধু ফিনিশিং ইনচার্জ ও ফিনিশিং ম্যানেজার লিখবেন। Cancel চাপলে রিপোর্টার, ইনপুট সুপারভাইজার ও Owner লিখবেন।"); const nc = cols.slice(); nc.splice(ci + (after ? 1 : 0), 0, ["c"+Date.now(), nm.trim(), 100, pk ? "p" : "m"]); await jbSaveCols(nc); };
@@ -487,13 +500,14 @@ function renderHM(){
   }
   let titleHtml = ""; if(hmPages[hmCur]){ titleHtml = isOwner() ? `<input id="hptitle" value="${esc(hmPages[hmCur].title||'')}" placeholder="✏ পেজের হেডলাইন লিখুন" style="font-weight:bold">` : (hmPages[hmCur].title ? `<div style="font-weight:bold;font-size:18px;margin-top:8px">${esc(hmPages[hmCur].title)}</div>` : ''); }
   pbar += `</div>`;
-  let html = pbar + `<div class="card"><b>H&M শিপমেন্ট ট্র্যাকিং</b><div class="small">ডানে-বাঁয়ে সরিয়ে দেখুন। টিক দেবেন ফিনিশিং ইনচার্জ ও ফিনিশিং ম্যানেজার। অর্ডার, স্টাইল ও কোয়ান্টিটি শুধু Owner লিখবেন।</div><button id="hmprint" class="grey">⬇ ডাউনলোড / প্রিন্ট</button>${titleHtml}</div>`;
+  let html = pbar + `<div class="card"><b>H&M শিপমেন্ট ট্র্যাকিং</b><div class="small">ডানে-বাঁয়ে সরিয়ে দেখুন। টিক দেবেন ফিনিশিং ইনচার্জ ও ফিনিশিং ম্যানেজার। অর্ডার, স্টাইল ও কোয়ান্টিটি শুধু Owner লিখবেন।</div><button id="hmprint" class="grey">⬇ ডাউনলোড / প্রিন্ট</button>${titleHtml}<input id="hmq" placeholder="🔍 অর্ডার নম্বর বা স্টাইল দিয়ে খুঁজুন" value="${esc(hmQ)}"></div>`;
   html += `<div style="overflow-x:auto;background:#fff;border-radius:10px"><table style="border-collapse:collapse;min-width:900px"><thead><tr>
     <th style="${th}">সিরিয়াল</th><th style="${th}">অর্ডার নম্বর</th><th style="${th}">স্টাইল</th><th style="${th}">অর্ডার কোয়ান্টিটি</th>
     ${HM_CHECKS.map(c => `<th style="${th}">${c[1]}</th>`).join("")}
     <th style="${th}">Owner রিমার্কস</th><th style="${th}">ফিনিশিং ম্যানেজারের রিমার্কস</th><th style="${th}">ফিনিশিং ইনচার্জের রিমার্কস</th><th style="${th}">সবার রিমার্কস</th></tr></thead><tbody>`;
   for(let i=1;i<=40;i++){
     const r = ship[hmKey(i)] || {};
+    if(!qMatch(hmQ, [r.order, r.style])) continue;
     const rem = (f, who, can) => can ? `<input data-f="${f}" data-i="${i}" value="${esc(r[f]||"")}" placeholder="${who}" style="width:160px;margin:0;padding:6px;font-size:14px">` : (r[f] ? `<div style="font-size:13px;text-align:left"><b>${who}:</b> ${esc(r[f])}</div>` : "");
     const canTick = FIN_ROLES.includes(me.role);
     const fld = (f, w) => (isOwner()) ? `<input data-f="${f}" data-i="${i}" value="${esc(r[f]||"")}" style="width:${w}px;margin:0;padding:6px;font-size:14px">` : esc(r[f]||"");
@@ -504,6 +518,7 @@ function renderHM(){
   }
   html += `</tbody></table></div>`;
   b.innerHTML = html;
+  bindSearch("hmq", v => { hmQ = v; });
   const hp = document.getElementById("hmprint");
   if(hp) hp.onclick = () => {
     const rows = [];
@@ -593,21 +608,23 @@ function renderRS(){
   const td = "padding:4px;border:1px solid #cbd5e1;text-align:center;background:#fff";
   const ids = Object.keys(rsData).sort((a,b)=>Number(a.slice(1))-Number(b.slice(1)));
   const calc = {}; ids.forEach(id => { calc[id] = rsEval(id, ids, 0); });
-  const shown = ids.filter(id => !rsFilter || String(rsData[id].line||"").trim() === rsFilter);
+  const shown = ids.filter(id => (!rsFilter || String(rsData[id].line||"").trim() === rsFilter) && qMatch(rsQ, [rsData[id].line, rsData[id].job, rsData[id].order, rsData[id].style]));
   let html = `<div class="card"><b>UNIT-4 — অল রানিং স্টাইল এন্ড গ্যাদারিং</b>
     <div class="small">ডানে-বাঁয়ে সরিয়ে দেখুন। ${canEdit?'আপনি লিখতে পারবেন।':'শুধু দেখতে পারবেন।'}</div>
+    <input id="rsq" placeholder="🔍 লাইন, জব, অর্ডার নম্বর বা স্টাইল দিয়ে খুঁজুন" value="${esc(rsQ)}">
     <select id="rsf"><option value="">সব লাইন</option>${LINES.map(l=>`<option value="${l}" ${String(l)===rsFilter?'selected':''}>লাইন ${l}</option>`).join("")}</select>
     ${canEdit?'<input id="rsn" type="number" inputmode="numeric" min="1" max="500" placeholder="কয়টা সারি যোগ করবেন? (যেমন ৫০)"><button id="rsadd">+ সারি যোগ করুন</button><div style="display:flex;gap:6px"><button class="grey" data-rq="1">+১</button><button class="grey" data-rq="5">+৫</button><button class="grey" data-rq="10">+১০</button><button class="grey" data-rq="50">+৫০</button></div>':''}
     <button id="rsprint" class="grey">⬇ ডাউনলোড / প্রিন্ট</button></div>`;
   html += `<div style="overflow-x:auto;background:#fff;border-radius:10px"><table style="border-collapse:collapse;min-width:1700px"><thead><tr><th style="${th}">সিরিয়াল</th>${RS_COLS.map((c,ci)=>`<th style="${th}">${c[1]}<br><span style="font-weight:normal;font-size:11px">(${colName(ci)})</span></th>`).join("")}${canEdit?`<th style="${th}"></th>`:''}</tr></thead><tbody>`;
   shown.forEach((id, n) => {
     const r = rsData[id];
-    html += `<tr data-rrow="${id}" style="${rsSel===id?'background:'+ROWCOL:''}"><td style="${td}"><b>${n+1}</b>${canEdit?`<div style="display:flex;gap:2px;justify-content:center;margin-top:4px"><button data-rup="${id}" style="margin:0;padding:3px 6px;font-size:12px;width:auto">⬆+</button><button data-rdn="${id}" style="margin:0;padding:3px 6px;font-size:12px;width:auto">⬇+</button><button class="red" data-rdel="${id}" style="margin:0;padding:3px 6px;font-size:12px;width:auto">🗑</button></div>`:''}</td>${RS_COLS.map(c => `<td style="${td}">${canEdit?`<input data-rf="${c[0]}" data-rid="${id}" value="${esc(String(r[c[0]]||"").startsWith("=") ? calc[id][c[0]] : (r[c[0]]||""))}" data-raw="${esc(r[c[0]]||"")}" style="width:105px;margin:0;padding:6px;font-size:14px">`:esc(r[c[0]]||"")}</td>`).join("")}${canEdit?`<td style="${td}"><button class="red" data-rdel="${id}" style="margin:0;padding:8px 12px;font-size:15px;width:auto">🗑 মুছুন</button></td>`:''}</tr>`;
+    html += `<tr data-rrow="${id}" style="${rsSel===id?'background:'+ROWCOL:''}"><td style="${td}"><b>${ids.indexOf(id)+1}</b>${canEdit?`<div style="display:flex;gap:2px;justify-content:center;margin-top:4px"><button data-rup="${id}" style="margin:0;padding:3px 6px;font-size:12px;width:auto">⬆+</button><button data-rdn="${id}" style="margin:0;padding:3px 6px;font-size:12px;width:auto">⬇+</button><button class="red" data-rdel="${id}" style="margin:0;padding:3px 6px;font-size:12px;width:auto">🗑</button></div>`:''}</td>${RS_COLS.map(c => `<td style="${td}">${canEdit?`<input data-rf="${c[0]}" data-rid="${id}" value="${esc(String(r[c[0]]||"").startsWith("=") ? calc[id][c[0]] : (r[c[0]]||""))}" data-raw="${esc(r[c[0]]||"")}" style="width:105px;margin:0;padding:6px;font-size:14px">`:esc(r[c[0]]||"")}</td>`).join("")}${canEdit?`<td style="${td}"><button class="red" data-rdel="${id}" style="margin:0;padding:8px 12px;font-size:15px;width:auto">🗑 মুছুন</button></td>`:''}</tr>`;
   });
   html += `</tbody></table></div>`;
   if(!shown.length) html += `<div class="card small">কোনো সারি নেই</div>`;
   b.innerHTML = html;
   document.getElementById("rsf").onchange = (e) => { rsFilter = e.target.value; render(); };
+  bindSearch("rsq", v => { rsQ = v; });
   const ra2 = document.getElementById("rsadd");
   const addRows = async (cnt) => {
     cnt = Math.min(Math.max(parseInt(cnt) || 0, 0), 500);
