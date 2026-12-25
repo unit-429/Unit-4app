@@ -7,6 +7,7 @@
 <style>
 *{box-sizing:border-box;font-family:sans-serif}
 body{margin:0;background:#f1f5f9}
+body.pbmode .top{padding:6px 10px 6px} body.pbmode .logo,body.pbmode .tag,body.pbmode .top p{display:none !important} body.pbmode .top h1{font-size:22px;letter-spacing:4px}
 .top{background:linear-gradient(135deg,#052e2b 0%,#0f766e 45%,#1d4ed8 100%);color:#fff;padding:22px 14px 18px;text-align:center;border-bottom:4px solid #fbbf24;box-shadow:0 6px 18px #0004;position:relative;overflow:hidden}
 .logo{width:84px;height:84px;margin:0 auto 8px;border-radius:50%;background:conic-gradient(from 200deg,#fbbf24,#fff7d6,#d97706,#fbbf24);padding:4px;box-shadow:0 6px 16px #0006,0 0 0 4px #ffffff22;position:relative;z-index:1}
 .logoin{width:100%;height:100%;border-radius:50%;background:radial-gradient(circle at 30% 25%,#1d4ed8,#052e2b);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
@@ -115,6 +116,7 @@ let rsFilter = "";
 const RS_COLS = [["line","লাইন নম্বর"],["buyer","বায়ার"],["job","জব নম্বর"],["order","অর্ডার নম্বর"],["style","স্টাইল"],["color","কালার"],["qty","অর্ডার কোয়ান্টিটি"],["pin","প্রিভিয়াস ইনপুট"],["tin","টুডে ইনপুট"],["totin","টোটাল ইনপুট"],["pout","প্রিভিয়াস আউটপুট"],["tout","টুডে আউটপুট"],["totout","টোটাল আউটপুট"],["bal","ইনপুট টু আউটপুট ব্যালেন্স"],["rej","রিজেক্ট"],["punch","পাঞ্চ ব্যালেন্স"]];
 const RS_EDIT_ROLES = ["রিপোর্টার","ইনপুট সুপারভাইজার"];
 const FIN_ROLES = ["ফিনিশিং ইনচার্জ","ফিনিশিং ম্যানেজার"];
+const HM_COL = {running:"#4ade80", done:"#4ade80", qc:"#facc15", label:"#facc15", short:"#f87171"};
 const HM_CHECKS = [["ready","ইন্সপেকশনের জন্য রেডি"],["qc","কিউএর কাছে দেওয়া আছে"],["running","ইন্সপেকশন রানিং"],["done","ইন্সপেকশন ডান"],["short","ইনপুট শর্ট"],["label","লেবেল লাগাতে হবে"]];
 let viewDate = today();
 let viewMonth = today().slice(0,7);
@@ -135,7 +137,7 @@ let menuOpen = false;
 let setSec = "pin";
 document.addEventListener("click", (e) => { if(!menuOpen) return; const m = document.getElementById("dmenu"); if(m && !m.contains(e.target)){ menuOpen = false; m.classList.add("hide"); } });
 
-function render(){
+function render(){ document.body.classList.toggle("pbmode", !!me && tab==="pb");
   if(!me){ return renderLogin(); }
   app.innerHTML = `
     <div class="card"><b>${esc(me.name)}</b> <span class="small">(${esc(rl(me.role))})</span>
@@ -213,7 +215,9 @@ function renderJB(){
   ids.forEach((id, n) => {
     if(!qMatch(jbQ, [calc[id].job, calc[id].order, calc[id].style])) return;
     const r = jbData[id] || {};
-    const cells = jbCols().map(c => { const can = c[3] === "p" ? jbCanPack() : jbCanMain(); return `<td data-jc="${c[0]}" class="${jbColSel===c[0]?'csel':''}" style="${td}">` + (can ? `<input data-jf="${c[0]}" data-jid="${id}" value="${esc(String(r[c[0]]||"").startsWith("=") ? calc[id][c[0]] : (r[c[0]]||""))}" data-raw="${esc(r[c[0]]||"")}" style="width:${c[2]}px;margin:0;padding:8px;font-size:14px">` : `<div style="min-width:${c[2]}px;padding:6px;font-size:14px">${esc(String(r[c[0]]||"").startsWith("=") ? calc[id][c[0]] : (r[c[0]]||""))}</div>`) + `</td>`; }).join("");
+    const jv = k => { const x = String(r[k]||"").startsWith("=") ? calc[id][k] : r[k]; return Number(String(x==null?"":x).replace(/,/g,"")); };
+    const okPack = jv("qty") > 0 && jv("qty") === jv("pack");
+    const cells = jbCols().map(c => { const can = c[3] === "p" ? jbCanPack() : jbCanMain(); const gr = okPack && (c[0]==="qty" || c[0]==="pack") ? ";background:#4ade80" : ""; return `<td data-jc="${c[0]}" class="${jbColSel===c[0]?'csel':''}" style="${td}${gr}">` + (can ? `<input data-jf="${c[0]}" data-jid="${id}" value="${esc(String(r[c[0]]||"").startsWith("=") ? calc[id][c[0]] : (r[c[0]]||""))}" data-raw="${esc(r[c[0]]||"")}" style="width:${c[2]}px;margin:0;padding:8px;font-size:14px${okPack && (c[0]==="qty" || c[0]==="pack") ? ";background:transparent;font-weight:700" : ""}">` : `<div style="min-width:${c[2]}px;padding:6px;font-size:14px">${esc(String(r[c[0]]||"").startsWith("=") ? calc[id][c[0]] : (r[c[0]]||""))}</div>`) + `</td>`; }).join("");
     html += `<tr data-jrow="${id}" class="${jbSel===id?'rsel':''}"><td style="${td}"><b>${n+1}</b>${jbCanMain()?`<div style="display:flex;gap:2px;justify-content:center;margin-top:4px"><button data-ju="${id}" style="${SB}">⬆+</button><button data-jd="${id}" style="${SB}">⬇+</button><button class="red" data-jdel="${id}" style="${SB}">🗑</button></div>`:''}</td>${cells}<td style="${td};min-width:240px">${r.rem?`<div style="white-space:pre-wrap;font-size:13px;margin-bottom:4px">${esc(r.rem)}</div>`:''}<input data-jr="${id}" placeholder="রিমার্কস লিখুন" style="margin:0;padding:8px;font-size:14px;width:230px"></td></tr>`;
   });
   html += `</tbody></table></div>`;
@@ -264,11 +268,11 @@ function pbHrs(day){ return (pbData[day+"_"+pbLine]||{}).hr || {}; }
 function pbSum(day, f){ const hr = pbHrs(day); let t = 0; pbKeys(hr).forEach(k => { t += Number(hr[k][f])||0; }); return t; }
 function pbMult(hr){ return pbSlot === 99 ? PB_SLOTS.filter((x,i) => pbIn(i)).length : pbKeys(hr).filter(k => PB_F.some(f => Number(hr[k][f[0]]) > 0)).length; }
 function pbCount(day){ return pbMult(pbHrs(day)); }
-function pbBoxes(vals, t){ return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">` + PB_F.map(f => { const v = vals[f[0]]||0; const c = pbColor(v, t); const pct = Number(t) > 0 ? Math.round(v*100/Number(t)) + "%" : ""; return `<div style="background:${c[0]};color:${c[1]};border-radius:10px;padding:8px;text-align:center"><div style="font-size:13px;font-weight:700">${f[1]}</div><div style="font-size:26px;font-weight:800">${v}</div><div style="font-size:12px">${pct}</div></div>`; }).join("") + `</div>`; }
+function pbBoxes(vals, t){ return `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px">` + PB_F.map(f => { const v = vals[f[0]]||0; const c = pbColor(v, t); const pct = Number(t) > 0 ? Math.round(v*100/Number(t)) + "%" : ""; return `<div style="background:${c[0]};color:${c[1]};border-radius:8px;padding:4px 2px;text-align:center"><div style="font-size:11px;font-weight:700">${f[1]}</div><div style="font-size:20px;font-weight:800;line-height:1.15">${v}</div><div style="font-size:11px">${pct}</div></div>`; }).join("") + `</div>`; }
 function pbGrandIn(day){
   const r = pbData[day+"_"+pbLine] || {}, n = pbCount(day);
   const vals = {}; PB_F.forEach(f => vals[f[0]] = pbSum(day, f[0]));
-  return pbBoxes(vals, Number(r.target) * n) + `<div class="small" style="margin-top:4px">${n} ঘণ্টার হিসাব। টার্গেট = ঘণ্টার টার্গেট × ${n}</div>`;
+  return pbBoxes(vals, Number(r.target) * n) + `<div class="small" style="margin-top:2px;font-size:11px">${n} ঘণ্টা × ঘণ্টার টার্গেট</div>`;
 }
 function pbCanAll(){ return isOwner() || PB_TARGET_ROLES.includes(me.role); }
 function pbLineData(day, l){
@@ -281,14 +285,14 @@ function pbLineData(day, l){
 function pbAllTotal(day){
   const v = {inp:0,lp:0,ir:0,qc:0}; let t = 0;
   LINES.forEach(l => { const d = pbLineData(day, l); PB_F.forEach(f => { v[f[0]] += Number(d[0][f[0]])||0; }); t += d[1]; });
-  return `<div class="card" style="padding:0;overflow:hidden;margin:0;border:3px solid #0f172a"><div style="background:#0f172a;color:#fff;padding:8px 12px;font-size:18px;font-weight:800;display:flex;justify-content:space-between"><span>🧮 সব লাইনের মোট</span><span style="font-size:13px;font-weight:700">মোট টার্গেট ${t}</span></div><div style="padding:8px">${pbBoxes(v, t)}</div></div>`;
+  return `<div class="card" style="padding:0;overflow:hidden;margin:0;border:3px solid #0f172a"><div style="background:#0f172a;color:#fff;padding:4px 10px;font-size:15px;font-weight:800;display:flex;justify-content:space-between"><span>🧮 সব লাইনের মোট</span><span style="font-size:13px;font-weight:700">মোট টার্গেট ${t}</span></div><div style="padding:4px">${pbBoxes(v, t)}</div></div>`;
 }
 function pbLineCard(day, l){
   const [vals, t, r] = pbLineData(day, l);
   const cols = PB_F.map(f => pbColor(vals[f[0]]||0, t)), rank = cols.map(c => c[0] === "#dc2626" ? 0 : c[0] === "#facc15" ? 1 : c[0] === "#16a34a" ? 2 : -1);
   const worst = t > 0 ? Math.min(...rank) : -1;
   const head = worst === 0 ? "#dc2626" : worst === 1 ? "#facc15" : worst === 2 ? "#16a34a" : "#94a3b8", htxt = worst === 1 ? "#422006" : "#fff";
-  return `<div class="card" style="padding:0;overflow:hidden;margin:0"><div style="background:${head};color:${htxt};padding:8px 12px;font-size:18px;font-weight:800;display:flex;justify-content:space-between"><span>লাইন ${l}</span><span style="font-size:13px;font-weight:700">টার্গেট ${esc(r.target||"০")}</span></div><div style="padding:8px">${pbBoxes(vals, t)}</div></div>`;
+  return `<div class="card" style="padding:0;overflow:hidden;margin:0"><div style="background:${head};color:${htxt};padding:3px 10px;font-size:15px;font-weight:800;display:flex;justify-content:space-between"><span>লাইন ${l}</span><span style="font-size:12px;font-weight:700">টার্গেট ${esc(r.target||"০")}</span></div><div style="padding:4px">${pbBoxes(vals, t)}</div></div>`;
 }
 function renderPB(){
   const b = document.getElementById("body");
@@ -306,18 +310,20 @@ function renderPB(){
   const worst = Number(shown[1]) > 0 ? Math.min(...rank) : -1;
   const head = worst === 0 ? "#dc2626" : worst === 1 ? "#facc15" : worst === 2 ? "#16a34a" : "#94a3b8";
   const htxt = worst === 1 ? "#422006" : "#fff";
-  const inp = (attr, val) => `<input type="number" inputmode="numeric" ${attr} value="${esc(val===undefined||val===""?"":val)}" style="margin:4px 0 0;padding:8px;font-size:20px;text-align:center;font-weight:700">`;
+  const inp = (attr, val) => `<input type="number" inputmode="numeric" ${attr} value="${esc(val===undefined||val===""?"":val)}" style="margin:2px 0 0;padding:3px;font-size:17px;text-align:center;font-weight:700;width:100%;box-sizing:border-box">`;
   const yday = today(new Date(Date.now() - 30*3600000));
   const btn = (d, t) => `<button type="button" data-pd="${d}" style="width:auto;display:inline-block;margin:6px 6px 0 0;padding:8px 14px;${pbDay===d?'':'background:#64748b'}">${t}</button>`;
-  let html = `<div class="card"><b>📈 প্রোডাকশন বোর্ড</b><div>${btn(pbToday(),"আজ")}${btn(yday,"গতকাল")}</div><input id="pbd" type="date" value="${pbDay}"><select id="pbl">${pbCanAll()?`<option value="all" ${pbLine==="all"?'selected':''}>🏢 সব লাইন</option>`:""}${LINES.map(x=>`<option value="${x}" ${String(x)===pbLine?'selected':''}>লাইন নম্বর ${x}</option>`).join("")}</select><div style="margin-top:8px">${[["A","☀️ এ শিফট"],["B","🌙 বি শিফট"],["AB","এ + বি মোট"]].map(x => `<button type="button" data-sh="${x[0]}" style="width:auto;display:inline-block;margin:0 6px 0 0;padding:10px 12px;${pbShift===x[0]?'':'background:#64748b'}">${x[1]}</button>`).join("")}</div><div class="small">এ শিফট: 6 AM – 6 PM &nbsp; বি শিফট: 6 PM – 6 AM</div><div id="pbslots" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px"><button type="button" data-sl="98" style="grid-column:1/3;margin:0;padding:10px;background:#7c3aed;${pbSlot===98?'outline:3px solid #0f172a':''}">➕ সাবটোটাল (যে ঘণ্টাগুলো লেখা হয়েছে)</button><button type="button" data-sl="99" style="grid-column:1/3;margin:0;padding:10px;${pbSlot===99?'outline:3px solid #0f172a':''}">📊 সব আওয়ার (পুরো শিফট)</button>${PB_SLOTS.map((x,i)=>{ if(!pbIn(i)) return ""; const done = (allL ? LINES : [pbLine]).some(L => { const h = ((pbData[pbDay+"_"+L]||{}).hr||{})[i]; return h && PB_F.some(f => Number(h[f[0]]) > 0); }); return `<button type="button" data-sl="${i}" style="margin:0;padding:10px 4px;font-size:14px;background:${done?'#dc2626':'#94a3b8'};${i===pbSlot?'outline:3px solid #0f172a;outline-offset:1px':''}">${pbNight(i)?"🌙":"☀️"} ${x[1]}${done?" ✔":""}</button>`; }).join("")}</div><div class="small">🟢 ঘণ্টার টার্গেট পূরণ &nbsp; 🟡 ৮০% বা বেশি &nbsp; 🔴 ৮০% এর কম।${canS?' সুপারভাইজার: ঘণ্টার বোতাম চাপুন, ওই ঘণ্টার সংখ্যা লিখুন। 🔴 লাল মানে ওই ঘণ্টার সংখ্যা দেওয়া হয়ে গেছে।':' শুধু দেখতে পারবেন।'}</div></div>`;
-  if(allL){ html += `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px">${LINES.map(L => pbLineCard(pbDay, L)).join("")}</div><div style="margin-top:10px">${pbAllTotal(pbDay)}</div>`; } else {
-  html += `<div class="card" style="padding:0;overflow:hidden"><div style="background:${head};color:${htxt};padding:10px 12px;font-size:20px;font-weight:800">লাইন ${l}</div><div style="padding:10px">
-  <div style="background:#e0f2fe;border-radius:10px;padding:8px;text-align:center;margin-bottom:8px"><div style="font-size:13px;font-weight:700;color:#075985">প্রতি ঘণ্টার টার্গেট</div>${canT ? inp('data-pt="1"', r.target) : `<div style="font-size:24px;font-weight:800;color:#075985">${esc(r.target||"০")}</div>`}</div>`;
+  const sb = "width:auto;display:inline-block;margin:0 4px 0 0;padding:6px 10px;font-size:13px;";
+  const btn2 = (d, t) => `<button type="button" data-pd="${d}" style="${sb}${pbDay===d?'':'background:#64748b'}">${t}</button>`;
+  let html = `<div class="card" style="padding:8px"><div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap"><b style="font-size:14px">📈</b>${btn2(pbToday(),"আজ")}${btn2(yday,"গতকাল")}<input id="pbd" type="date" value="${pbDay}" style="flex:1;min-width:120px;margin:0;padding:5px;font-size:13px"><select id="pbl" style="flex:1;min-width:110px;margin:0;padding:5px;font-size:13px">${pbCanAll()?`<option value="all" ${pbLine==="all"?'selected':''}>🏢 সব লাইন</option>`:""}${LINES.map(x=>`<option value="${x}" ${String(x)===pbLine?'selected':''}>লাইন ${x}</option>`).join("")}</select></div><div style="margin-top:5px">${[["A","☀️ এ (6AM–6PM)"],["B","🌙 বি (6PM–6AM)"],["AB","এ+বি"]].map(x => `<button type="button" data-sh="${x[0]}" style="${sb}${pbShift===x[0]?'':'background:#64748b'}">${x[1]}</button>`).join("")}</div><div id="pbslots" style="display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin-top:5px"><button type="button" data-sl="98" style="grid-column:1/3;margin:0;padding:6px 2px;font-size:12px;background:#7c3aed;${pbSlot===98?'outline:3px solid #0f172a':''}">➕ সাবটোটাল</button><button type="button" data-sl="99" style="grid-column:3/5;margin:0;padding:6px 2px;font-size:12px;${pbSlot===99?'outline:3px solid #0f172a':''}">📊 সব আওয়ার</button>${PB_SLOTS.map((x,i)=>{ if(!pbIn(i)) return ""; const done = (allL ? LINES : [pbLine]).some(L => { const h = ((pbData[pbDay+"_"+L]||{}).hr||{})[i]; return h && PB_F.some(f => Number(h[f[0]]) > 0); }); return `<button type="button" data-sl="${i}" style="margin:0;padding:5px 1px;font-size:11px;line-height:1.2;background:${done?'#dc2626':'#94a3b8'};${i===pbSlot?'outline:3px solid #0f172a;outline-offset:1px':''}">${x[1].replace(/ /g,"")}${done?" ✔":""}</button>`; }).join("")}</div><div class="small" style="font-size:11px;margin-top:3px">🟢 পূরণ 🟡 ৮০%+ 🔴 ৮০%-। ${canS?'🔴 বোতাম = লেখা হয়েছে।':'শুধু দেখতে পারবেন।'}</div></div>`;
+  if(allL){ html += `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:6px">${LINES.map(L => pbLineCard(pbDay, L)).join("")}</div><div style="margin-top:6px">${pbAllTotal(pbDay)}</div>`; } else {
+  html += `<div class="card" style="padding:0;overflow:hidden;margin-top:6px"><div style="background:${head};color:${htxt};padding:4px 10px;font-size:16px;font-weight:800">লাইন ${l}</div><div style="padding:6px">
+  <div style="background:#e0f2fe;border-radius:8px;padding:4px;text-align:center;margin-bottom:4px"><div style="font-size:11px;font-weight:700;color:#075985">প্রতি ঘণ্টার টার্গেট</div>${canT ? inp('data-pt="1"', r.target) : `<div style="font-size:18px;font-weight:800;color:#075985">${esc(r.target||"০")}</div>`}</div>`;
   if(!all){
-    html += `<div style="font-weight:700;margin:6px 0 4px">⏰ ${PB_SLOTS[pbSlot][1]}</div>`;
-    html += canS ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px">${PB_F.map((f,i) => `<div style="background:${cols[i][0]};color:${cols[i][1]};border-radius:10px;padding:8px;text-align:center"><div style="font-size:13px;font-weight:700">${f[1]}</div>${inp(`data-ps="${f[0]}"`, hrv[f[0]])}<div style="font-size:12px">${Number(r.target) > 0 ? Math.round((hrv[f[0]]||0)*100/Number(r.target))+"%" : ""}</div></div>`).join("")}</div>` : `<div style="margin-bottom:10px">${pbBoxes(hrv, r.target)}</div>`;
+    html += `<div style="font-weight:700;margin:2px 0;font-size:13px">⏰ ${PB_SLOTS[pbSlot][1]}</div>`;
+    html += canS ? `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:4px">${PB_F.map((f,i) => `<div style="background:${cols[i][0]};color:${cols[i][1]};border-radius:8px;padding:4px 2px;text-align:center"><div style="font-size:11px;font-weight:700">${f[1]}</div>${inp(`data-ps="${f[0]}"`, hrv[f[0]])}<div style="font-size:11px">${Number(r.target) > 0 ? Math.round((hrv[f[0]]||0)*100/Number(r.target))+"%" : ""}</div></div>`).join("")}</div>` : `<div style="margin-bottom:4px">${pbBoxes(hrv, r.target)}</div>`;
   }
-  html += `<div style="font-weight:700;margin:6px 0 4px">🧮 ${pbSlot===98?"সাবটোটাল":"গ্র্যান্ড টোটাল"} (${pbShift==="A"?"এ শিফট":pbShift==="B"?"বি শিফট":"এ + বি"} — ${pbSlot===98?"যে ঘণ্টাগুলো লেখা হয়েছে":"পুরো শিফট"})</div><div id="pbgt">${pbGrandIn(pbDay)}</div></div></div>`;
+  html += `<div style="font-weight:700;margin:2px 0;font-size:13px">🧮 ${pbSlot===98?"সাবটোটাল":"গ্র্যান্ড টোটাল"} (${pbShift==="A"?"এ শিফট":pbShift==="B"?"বি শিফট":"এ+বি"}${pbSlot===98?", লেখা ঘণ্টা":", পুরো শিফট"})</div><div id="pbgt">${pbGrandIn(pbDay)}</div></div></div>`;
   }
   b.innerHTML = html;
   document.getElementById("pbl").onchange = (e) => { pbLine = e.target.value; try{ localStorage.setItem("u4pbl", pbLine); }catch(x){} render(); };
@@ -601,7 +607,7 @@ function renderHM(){
     const fld = (f, w) => (isOwner()) ? `<input data-f="${f}" data-i="${i}" value="${esc(r[f]||"")}" style="width:${w}px;margin:0;padding:6px;font-size:14px">` : esc(r[f]||"");
     const bgc = (hmSel===i) ? "background:"+ROWCOL+";" : "";
     html += `<tr data-hrow="${i}" style="${bgc}"><td style="${td}"><b>${i}</b>${isOwner()?`<div style="display:flex;gap:2px;justify-content:center;margin-top:4px"><button data-hup="${i}" style="margin:0;padding:3px 6px;font-size:12px;width:auto">⬆+</button><button data-hdn="${i}" style="margin:0;padding:3px 6px;font-size:12px;width:auto">⬇+</button><button class="red" data-hdel="${i}" style="margin:0;padding:3px 6px;font-size:12px;width:auto">🗑</button></div>`:''}</td><td style="${td}">${fld("order",110)}</td><td style="${td}">${fld("style",110)}</td><td style="${td}">${fld("qty",100)}</td>
-      ${HM_CHECKS.map(c => `<td style="${td}"><input type="checkbox" style="width:26px;height:26px;margin:0" data-c="${c[0]}" data-i="${i}" ${r[c[0]]?'checked':''} ${canTick?'':'disabled'}></td>`).join("")}
+      ${HM_CHECKS.map(c => `<td style="${td}${r[c[0]] && HM_COL[c[0]] ? ";background:"+HM_COL[c[0]] : ""}"><input type="checkbox" style="width:26px;height:26px;margin:0" data-c="${c[0]}" data-i="${i}" ${r[c[0]]?'checked':''} ${canTick?'':'disabled'}></td>`).join("")}
       <td style="${td}">${rem("rOwner","Owner",isOwner())}</td><td style="${td}">${rem("rMgr","ফিনিশিং ম্যানেজার",me.role==="ফিনিশিং ম্যানেজার")}</td><td style="${td}">${rem("rInc","ফিনিশিং ইনচার্জ",me.role==="ফিনিশিং ইনচার্জ")}</td><td style="${td}"><div style="font-size:13px;text-align:left;white-space:pre-wrap">${esc(r.rAll||"")}</div><input data-all="${i}" placeholder="আপনার রিমার্কস লিখুন" style="width:170px;margin:4px 0 0;padding:6px;font-size:14px"></td></tr>`;
   }
   html += `</tbody></table></div>`;
